@@ -1,4 +1,68 @@
-// Public API of @sorevalo/testdrift-core. Report parsing, metrics, policy
-// evaluation, and Markdown rendering are added here; the package stays free of
-// Node and browser APIs and has no runtime dependencies.
-export {};
+// Public API of @sorevalo/testdrift-core: deterministic Playwright JSON report
+// parsing, metrics, policy evaluation, run comparison, Markdown rendering, and
+// a heuristic spec scan. No Node or browser APIs and no runtime dependencies.
+export { analyzeReports, type AnalyzeInput, type Analysis, type AnalyzedRun } from './analyze.js';
+export { ANNOTATION_REASON_PATTERN } from './annotation.js';
+export { compareRuns, type CompareOptions, type LatencyChange, type P95Change, type RunComparison } from './compare.js';
+export { ParseError, type ParseErrorDetails, type ParseErrorKind } from './errors.js';
+export {
+  MAX_LISTED_TESTS,
+  evaluatePolicy,
+  type EvaluateInput,
+  type Evaluation,
+  type RuleId,
+  type RuleLevel,
+  type RuleUnit,
+  type TriggeredRule,
+  type Verdict,
+} from './evaluate.js';
+export { formatDuration, formatPercent } from './format.js';
+export { MAX_LABEL_CHARS, MAX_MARKDOWN_CHARS, escapeMarkdown, renderMarkdown, type MarkdownInput } from './markdown.js';
+export {
+  SLOW_OUTLIER_FACTOR,
+  SLOW_OUTLIER_MIN_FILE_TESTS,
+  SLOW_OUTLIER_MIN_MS,
+  ciTimeMs,
+  compareTests,
+  computeMetrics,
+  isExecuted,
+  isFlakyInRun,
+  isRetried,
+  isSkippedWithoutReason,
+  latencyMs,
+  median,
+  nearestRankPercentile,
+  testLabel,
+  toTestRef,
+  type EmptyRunKind,
+  type FileLatency,
+  type MetricsOptions,
+  type RunMetrics,
+  type SlowOutlier,
+  type TestRef,
+  type WorkerLoad,
+} from './metrics.js';
+export { DEFAULT_POLICY, POLICY_SCHEMA, parsePolicy, validatePolicy, type Policy } from './policy.js';
+export {
+  MAX_SUITE_DEPTH,
+  parsePlaywrightReport,
+  readPlaywrightReport,
+  type Annotation,
+  type Attempt,
+  type AttemptStatus,
+  type ParseReportOptions,
+  type PlaywrightRun,
+  type RunStats,
+  type Shard,
+  type TestCase,
+  type TestStatus,
+} from './report.js';
+export {
+  MAX_SPEC_SCAN_CHARS,
+  MAX_SPEC_SCAN_LINE_CHARS,
+  scanSpecLite,
+  type SpecScanFinding,
+  type SpecScanOptions,
+  type SpecScanResult,
+  type SpecScanRule,
+} from './scan.js';

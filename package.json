@@ -18,7 +18,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json",
+    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "check-pins": "node scripts/check-pins.mjs",
