@@ -1,0 +1,139 @@
+{
+  "formatVersion": 1,
+  "verdict": "WARN",
+  "rules": [
+    {
+      "id": "warnOn.p95DurationMs",
+      "level": "WARN",
+      "unit": "ms",
+      "observed": 32103,
+      "threshold": 30000,
+      "message": "P95 latency is 32.1 s (allowed: 30.0 s).",
+      "tests": [
+        {
+          "id": "ad4620ead4e6d9cc2627-d59d691f3496270c9ebf|chromium",
+          "label": "account.spec.ts › account › lists the recent orders [chromium]"
+        },
+        {
+          "id": "30aa42b97d8966d0c2dc-28bfc5d3978de1ce06b8|chromium",
+          "label": "catalog.spec.ts › catalog › finds products by name [chromium]"
+        }
+      ],
+      "moreTests": 0
+    }
+  ],
+  "metrics": {
+    "total": 25,
+    "executed": 24,
+    "passed": 24,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 1,
+    "skippedWithoutReason": 0,
+    "retried": 0,
+    "retriedShare": 0,
+    "p50Ms": 148,
+    "p95Ms": 32103,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 68001,
+    "wallTimeMs": 33696.09,
+    "emptyRun": null,
+    "workerLoad": [
+      {
+        "parallelIndex": 0,
+        "latencyMs": 1424,
+        "tests": 9
+      },
+      {
+        "parallelIndex": 1,
+        "latencyMs": 1519,
+        "tests": 9
+      },
+      {
+        "parallelIndex": 2,
+        "latencyMs": 32828,
+        "tests": 5
+      },
+      {
+        "parallelIndex": 3,
+        "latencyMs": 32180,
+        "tests": 1
+      }
+    ],
+    "workerRestarts": 0,
+    "files": [
+      {
+        "file": "account.spec.ts",
+        "executed": 4,
+        "medianMs": 302
+      },
+      {
+        "file": "cart.spec.ts",
+        "executed": 6,
+        "medianMs": 228
+      },
+      {
+        "file": "catalog.spec.ts",
+        "executed": 4,
+        "medianMs": 130
+      },
+      {
+        "file": "checkout.spec.ts",
+        "executed": 5,
+        "medianMs": 132
+      },
+      {
+        "file": "home.spec.ts",
+        "executed": 5,
+        "medianMs": 77
+      }
+    ],
+    "slowOutliers": [
+      {
+        "test": {
+          "id": "ad4620ead4e6d9cc2627-d59d691f3496270c9ebf|chromium",
+          "label": "account.spec.ts › account › lists the recent orders [chromium]"
+        },
+        "latencyMs": 32180,
+        "fileMedianMs": 302
+      },
+      {
+        "test": {
+          "id": "30aa42b97d8966d0c2dc-28bfc5d3978de1ce06b8|chromium",
+          "label": "catalog.spec.ts › catalog › finds products by name [chromium]"
+        },
+        "latencyMs": 32103,
+        "fileMedianMs": 130
+      }
+    ]
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}

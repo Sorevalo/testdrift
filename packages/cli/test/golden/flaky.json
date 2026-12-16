@@ -1,0 +1,176 @@
+{
+  "formatVersion": 1,
+  "verdict": "FAIL",
+  "rules": [
+    {
+      "id": "failOn.failedTests",
+      "level": "FAIL",
+      "unit": "tests",
+      "observed": 1,
+      "threshold": 0,
+      "message": "1 test failed (allowed: 0).",
+      "tests": [
+        {
+          "id": "25ab1bfc84c57e3e3a45-2cb468c17dd6a17b884d|chromium",
+          "label": "checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]"
+        }
+      ],
+      "moreTests": 0
+    },
+    {
+      "id": "failOn.skippedWithoutReason",
+      "level": "FAIL",
+      "unit": "tests",
+      "observed": 1,
+      "threshold": 0,
+      "message": "1 test skipped without a reason (allowed: 0).",
+      "tests": [
+        {
+          "id": "d318381359a9b96acb1e-1152d2b361119e101385|chromium",
+          "label": "home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]"
+        }
+      ],
+      "moreTests": 0
+    },
+    {
+      "id": "warnOn.flakyTests",
+      "level": "WARN",
+      "unit": "tests",
+      "observed": 1,
+      "threshold": 0,
+      "message": "1 test flaky in this run (allowed: 0).",
+      "tests": [
+        {
+          "id": "1981448f0b79506fb670-ccd076c3348abf7cc204|chromium",
+          "label": "cart.spec.ts › cart › applies a discount code to the total [chromium]"
+        }
+      ],
+      "moreTests": 0
+    },
+    {
+      "id": "warnOn.retriedShare",
+      "level": "WARN",
+      "unit": "share",
+      "observed": 0.08695652173913043,
+      "threshold": 0.05,
+      "message": "8.7% of executed tests were retried (2 of 23; allowed: 5.0%).",
+      "tests": [
+        {
+          "id": "1981448f0b79506fb670-ccd076c3348abf7cc204|chromium",
+          "label": "cart.spec.ts › cart › applies a discount code to the total [chromium]"
+        },
+        {
+          "id": "25ab1bfc84c57e3e3a45-2cb468c17dd6a17b884d|chromium",
+          "label": "checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]"
+        }
+      ],
+      "moreTests": 0
+    }
+  ],
+  "metrics": {
+    "total": 25,
+    "executed": 23,
+    "passed": 21,
+    "failed": 1,
+    "flaky": 1,
+    "skipped": 2,
+    "skippedWithoutReason": 1,
+    "retried": 2,
+    "retriedShare": 0.08695652173913043,
+    "p50Ms": 196,
+    "p95Ms": 388,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 11304,
+    "wallTimeMs": 6840.336,
+    "emptyRun": null,
+    "workerLoad": [
+      {
+        "parallelIndex": 0,
+        "latencyMs": 1736,
+        "tests": 9
+      },
+      {
+        "parallelIndex": 1,
+        "latencyMs": 3144,
+        "tests": 5
+      },
+      {
+        "parallelIndex": 2,
+        "latencyMs": 326,
+        "tests": 1
+      },
+      {
+        "parallelIndex": 3,
+        "latencyMs": 1344,
+        "tests": 8
+      }
+    ],
+    "workerRestarts": 2,
+    "files": [
+      {
+        "file": "account.spec.ts",
+        "executed": 4,
+        "medianMs": 328
+      },
+      {
+        "file": "cart.spec.ts",
+        "executed": 6,
+        "medianMs": 213
+      },
+      {
+        "file": "catalog.spec.ts",
+        "executed": 4,
+        "medianMs": 113
+      },
+      {
+        "file": "checkout.spec.ts",
+        "executed": 5,
+        "medianMs": 167
+      },
+      {
+        "file": "home.spec.ts",
+        "executed": 4,
+        "medianMs": 89
+      }
+    ],
+    "slowOutliers": [
+      {
+        "test": {
+          "id": "25ab1bfc84c57e3e3a45-2cb468c17dd6a17b884d|chromium",
+          "label": "checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]"
+        },
+        "latencyMs": 2200,
+        "fileMedianMs": 167
+      }
+    ]
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}

@@ -26,9 +26,10 @@ const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-
 
 /**
  * Source files that carry the package version for runtime use, as one line
- * `export const VERSION = '<x.y.z>';` (the ESLint plugin's `meta.version`).
+ * `export const VERSION = '<x.y.z>';` (the ESLint plugin's `meta.version` and
+ * the CLI's `--version`).
  */
-export const VERSION_MODULES = Object.freeze(['packages/eslint-plugin/src/version.ts']);
+export const VERSION_MODULES = Object.freeze(['packages/eslint-plugin/src/version.ts', 'packages/cli/src/version.ts']);
 const VERSION_CONSTANT = /^export const VERSION = '([^'\n]*)';$/m;
 
 /**

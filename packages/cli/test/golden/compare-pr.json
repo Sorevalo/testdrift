@@ -1,0 +1,119 @@
+{
+  "formatVersion": 1,
+  "verdict": "PASS",
+  "rules": [],
+  "metrics": {
+    "total": 25,
+    "executed": 24,
+    "passed": 24,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 1,
+    "skippedWithoutReason": 0,
+    "retried": 0,
+    "retriedShare": 0,
+    "p50Ms": 123,
+    "p95Ms": 2596,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 8304,
+    "wallTimeMs": 4017.2520000000004,
+    "emptyRun": null,
+    "workerLoad": [
+      {
+        "parallelIndex": 0,
+        "latencyMs": 3223,
+        "tests": 5
+      },
+      {
+        "parallelIndex": 1,
+        "latencyMs": 1226,
+        "tests": 9
+      },
+      {
+        "parallelIndex": 2,
+        "latencyMs": 1129,
+        "tests": 9
+      },
+      {
+        "parallelIndex": 3,
+        "latencyMs": 2680,
+        "tests": 1
+      }
+    ],
+    "workerRestarts": 0,
+    "files": [
+      {
+        "file": "account.spec.ts",
+        "executed": 4,
+        "medianMs": 269
+      },
+      {
+        "file": "cart.spec.ts",
+        "executed": 6,
+        "medianMs": 153
+      },
+      {
+        "file": "catalog.spec.ts",
+        "executed": 4,
+        "medianMs": 89
+      },
+      {
+        "file": "checkout.spec.ts",
+        "executed": 5,
+        "medianMs": 122
+      },
+      {
+        "file": "home.spec.ts",
+        "executed": 5,
+        "medianMs": 67
+      }
+    ],
+    "slowOutliers": [
+      {
+        "test": {
+          "id": "ad4620ead4e6d9cc2627-d59d691f3496270c9ebf|chromium",
+          "label": "account.spec.ts › account › lists the recent orders [chromium]"
+        },
+        "latencyMs": 2680,
+        "fileMedianMs": 269
+      },
+      {
+        "test": {
+          "id": "30aa42b97d8966d0c2dc-28bfc5d3978de1ce06b8|chromium",
+          "label": "catalog.spec.ts › catalog › finds products by name [chromium]"
+        },
+        "latencyMs": 2596,
+        "fileMedianMs": 89
+      }
+    ]
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}

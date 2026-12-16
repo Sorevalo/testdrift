@@ -1,0 +1,102 @@
+{
+  "formatVersion": 1,
+  "verdict": "PASS",
+  "rules": [],
+  "metrics": {
+    "total": 25,
+    "executed": 24,
+    "passed": 24,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 1,
+    "skippedWithoutReason": 0,
+    "retried": 0,
+    "retriedShare": 0,
+    "p50Ms": 135,
+    "p95Ms": 503,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 4571,
+    "wallTimeMs": 2341.606,
+    "emptyRun": null,
+    "workerLoad": [
+      {
+        "parallelIndex": 0,
+        "latencyMs": 1046,
+        "tests": 5
+      },
+      {
+        "parallelIndex": 1,
+        "latencyMs": 1121,
+        "tests": 6
+      },
+      {
+        "parallelIndex": 2,
+        "latencyMs": 1170,
+        "tests": 6
+      },
+      {
+        "parallelIndex": 3,
+        "latencyMs": 1189,
+        "tests": 7
+      }
+    ],
+    "workerRestarts": 0,
+    "files": [
+      {
+        "file": "account.spec.ts",
+        "executed": 4,
+        "medianMs": 487
+      },
+      {
+        "file": "cart.spec.ts",
+        "executed": 6,
+        "medianMs": 182
+      },
+      {
+        "file": "catalog.spec.ts",
+        "executed": 4,
+        "medianMs": 109
+      },
+      {
+        "file": "checkout.spec.ts",
+        "executed": 5,
+        "medianMs": 144
+      },
+      {
+        "file": "home.spec.ts",
+        "executed": 5,
+        "medianMs": 79
+      }
+    ],
+    "slowOutliers": []
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}

@@ -1,0 +1,2 @@
+::error title=TestDrift failOn.emptyRun::The report contains no tests. Check the test filter (--grep, --project, shard) and the test directory.
+TestDrift verdict: FAIL. 1 FAIL rule and 0 WARN rules triggered; annotated 1 of 1 error.

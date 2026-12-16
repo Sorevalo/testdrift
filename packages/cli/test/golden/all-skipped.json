@@ -1,0 +1,81 @@
+{
+  "formatVersion": 1,
+  "verdict": "FAIL",
+  "rules": [
+    {
+      "id": "failOn.emptyRun",
+      "level": "FAIL",
+      "unit": "flag",
+      "observed": true,
+      "threshold": true,
+      "message": "All 2 tests were skipped; no test executed.",
+      "tests": [],
+      "moreTests": 0
+    },
+    {
+      "id": "failOn.skippedWithoutReason",
+      "level": "FAIL",
+      "unit": "tests",
+      "observed": 1,
+      "threshold": 0,
+      "message": "1 test skipped without a reason (allowed: 0).",
+      "tests": [
+        {
+          "id": "d318381359a9b96acb1e-1152d2b361119e101385|chromium",
+          "label": "home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]"
+        }
+      ],
+      "moreTests": 0
+    }
+  ],
+  "metrics": {
+    "total": 2,
+    "executed": 0,
+    "passed": 0,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 2,
+    "skippedWithoutReason": 1,
+    "retried": 0,
+    "retriedShare": 0,
+    "p50Ms": null,
+    "p95Ms": null,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 205,
+    "wallTimeMs": 890.5710000000001,
+    "emptyRun": "all-skipped",
+    "workerLoad": [],
+    "workerRestarts": 0,
+    "files": [],
+    "slowOutliers": []
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}

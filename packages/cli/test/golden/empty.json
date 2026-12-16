@@ -1,0 +1,66 @@
+{
+  "formatVersion": 1,
+  "verdict": "FAIL",
+  "rules": [
+    {
+      "id": "failOn.emptyRun",
+      "level": "FAIL",
+      "unit": "flag",
+      "observed": true,
+      "threshold": true,
+      "message": "The report contains no tests. Check the test filter (--grep, --project, shard) and the test directory.",
+      "tests": [],
+      "moreTests": 0
+    }
+  ],
+  "metrics": {
+    "total": 0,
+    "executed": 0,
+    "passed": 0,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 0,
+    "skippedWithoutReason": 0,
+    "retried": 0,
+    "retriedShare": 0,
+    "p50Ms": null,
+    "p95Ms": null,
+    "minSampleForPercentiles": 20,
+    "ciTimeMs": 0,
+    "wallTimeMs": 156.00900000000001,
+    "emptyRun": "no-tests",
+    "workerLoad": [],
+    "workerRestarts": 0,
+    "files": [],
+    "slowOutliers": []
+  },
+  "baselineMetrics": null,
+  "comparison": null,
+  "policy": {
+    "version": 1,
+    "failOn": {
+      "failedTests": 0,
+      "emptyRun": true,
+      "skippedWithoutReason": 0
+    },
+    "warnOn": {
+      "flakyTests": 0,
+      "retriedShare": 0.05,
+      "p95DurationMs": 30000
+    },
+    "compare": {
+      "failOn": {
+        "newFailures": 0
+      },
+      "warnOn": {
+        "newFlaky": 0,
+        "p95RegressionPct": 20,
+        "p95RegressionMinMs": 1000
+      }
+    },
+    "limits": {
+      "minSampleForPercentiles": 20,
+      "maxReportBytes": 100000000
+    }
+  }
+}
