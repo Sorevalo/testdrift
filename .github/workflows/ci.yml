@@ -35,6 +35,10 @@ jobs:
       - name: Check dependency pins
         run: npm run check-pins
 
+      # Fails on high or critical advisories (audit-level=high in .npmrc).
+      - name: Audit dependencies
+        run: npm audit
+
       - name: Check package versions
         run: npm run sync-version -- --check
 
