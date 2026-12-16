@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Demo Shop</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/catalog.html">Catalog</a>
+        <a href="/cart.html">Cart</a>
+        <a href="/checkout.html">Checkout</a>
+        <a href="/account.html">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Demo Shop</h1>
+      <p>A synthetic storefront for the TestDrift demo suite.</p>
+      <form role="search" action="/catalog.html" method="get">
+        <label for="q">Search products</label>
+        <input id="q" name="q" type="search">
+        <button type="submit">Search</button>
+      </form>
+      <section aria-labelledby="featured-heading">
+        <h2 id="featured-heading">Featured</h2>
+        <ul class="cards" aria-label="Featured products">
+          <li><h3>Linen Notebook</h3><p>12.00</p></li>
+          <li><h3>Copper Kettle</h3><p>56.00</p></li>
+          <li><h3>Warm LED Bulb</h3><p>6.50</p></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <p>All products, prices, and orders on this site are synthetic test data.</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Account · Demo Shop</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/account.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/catalog.html">Catalog</a>
+        <a href="/cart.html">Cart</a>
+        <a href="/checkout.html">Checkout</a>
+        <a href="/account.html">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Account</h1>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="off">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="off">
+        <label class="inline"><input id="show-password" type="checkbox"> Show password</label>
+        <button type="submit">Sign in</button>
+      </form>
+      <p id="welcome" role="status" hidden></p>
+      <p id="login-error" role="alert" hidden>Incorrect username or password.</p>
+      <p><a href="#signup">Create an account</a></p>
+      <section aria-labelledby="orders-heading">
+        <h2 id="orders-heading">Recent orders</h2>
+        <table aria-labelledby="orders-heading">
+          <thead>
+            <tr><th scope="col">Order</th><th scope="col">Items</th><th scope="col">Total</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>DS-1039</td><td>2</td><td>46.00</td></tr>
+            <tr><td>DS-1040</td><td>1</td><td>12.00</td></tr>
+            <tr><td>DS-1041</td><td>3</td><td>71.50</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section id="signup" aria-labelledby="signup-heading">
+        <h2 id="signup-heading">Create an account</h2>
+        <p>Sign-up is not available in the demo shop.</p>
+      </section>
+    </main>
+  </body>
+</html>

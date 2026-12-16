@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 48rem;
+  padding: 1rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.cards {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  list-style: none;
+  padding: 0;
+}
+
+.cards li,
+#products li {
+  border: 1px solid currentcolor;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+#products {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+
+.badge {
+  font-weight: 700;
+}
+
+.error {
+  color: #b00020;
+}
+
+label {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+label.inline {
+  display: inline;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  border-bottom: 1px solid currentcolor;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+
+[hidden] {
+  display: none !important;
+}

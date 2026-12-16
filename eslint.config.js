@@ -2,6 +2,7 @@
 // ESLint flat config for the TestDrift repository itself (AGENTS.md §2, §5, §7.4).
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
 
 const DETERMINISM = 'packages/core output must depend only on its input (AGENTS.md §7.4).';
@@ -121,6 +122,17 @@ export default defineConfig(
       'no-restricted-syntax': ['error', ...CORE_RESTRICTED_SYNTAX],
       // Every sort needs an explicit comparator (AGENTS.md §7.4).
       '@typescript-eslint/require-array-sort-compare': ['error', { ignoreStringArrays: false }],
+    },
+  },
+  {
+    // Dogfooding until the TestDrift presets exist: the demo specs follow
+    // eslint-plugin-playwright's recommended rules, with a required reason for
+    // every skip and fixme instead of a ban on skips.
+    files: ['examples/demo/tests/**/*.ts'],
+    extends: [playwright.configs['flat/recommended']],
+    rules: {
+      'playwright/no-skipped-test': 'off',
+      'playwright/require-annotation-reason': 'error',
     },
   },
 );

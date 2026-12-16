@@ -18,9 +18,11 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test",
+    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test && tsc -p examples/demo",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
+    "demo": "npm run test --workspace examples/demo",
+    "gen-fixtures": "node scripts/gen-fixtures.mjs",
     "check-pins": "node scripts/check-pins.mjs",
     "check-licenses": "node scripts/check-licenses.mjs",
     "sync-version": "node scripts/sync-version.mjs"

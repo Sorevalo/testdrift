@@ -1,0 +1,11 @@
+{
+  "name": "testdrift-demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Synthetic Playwright project used to dogfood TestDrift and to generate its report fixtures.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  }
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catalog · Demo Shop</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/catalog.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/catalog.html">Catalog</a>
+        <a href="/cart.html">Cart</a>
+        <a href="/checkout.html">Checkout</a>
+        <a href="/account.html">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Catalog</h1>
+      <label for="category">Category</label>
+      <select id="category">
+        <option value="">All categories</option>
+        <option>Stationery</option>
+        <option>Lighting</option>
+        <option>Kitchen</option>
+      </select>
+      <label for="sort">Sort by</label>
+      <select id="sort">
+        <option value="name">Name</option>
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+      </select>
+      <p id="summary" role="status"></p>
+      <ul id="products" aria-label="Products"></ul>
+    </main>
+  </body>
+</html>

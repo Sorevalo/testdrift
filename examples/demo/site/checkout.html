@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout · Demo Shop</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/checkout.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/catalog.html">Catalog</a>
+        <a href="/cart.html">Cart</a>
+        <a href="/checkout.html">Checkout</a>
+        <a href="/account.html">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Checkout</h1>
+      <form id="checkout-form" novalidate>
+        <label for="name">Full name</label>
+        <input id="name" name="name" autocomplete="off" aria-describedby="name-error">
+        <p id="name-error" class="error" hidden>Name is required.</p>
+
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="off" aria-describedby="email-error">
+        <p id="email-error" class="error" hidden></p>
+
+        <label for="address">Address</label>
+        <textarea id="address" name="address" aria-describedby="address-error"></textarea>
+        <p id="address-error" class="error" hidden>Address is required.</p>
+
+        <fieldset>
+          <legend>Shipping</legend>
+          <label class="inline"><input type="radio" name="shipping" value="standard" checked> Standard (0.00)</label>
+          <label class="inline"><input type="radio" name="shipping" value="express"> Express (9.90)</label>
+        </fieldset>
+
+        <label class="inline"><input id="terms" name="terms" type="checkbox" aria-describedby="terms-error"> I accept the terms</label>
+        <p id="terms-error" class="error" hidden>Accept the terms to continue.</p>
+
+        <dl>
+          <dt>Items</dt><dd data-testid="items-total">40.00</dd>
+          <dt>Shipping</dt><dd data-testid="shipping-total">0.00</dd>
+          <dt>Total</dt><dd data-testid="order-total">40.00</dd>
+        </dl>
+        <button type="submit">Place order</button>
+      </form>
+      <section id="confirmation" aria-label="Order confirmation" hidden>
+        <h2>Thank you!</h2>
+        <p>Order DS-1042 is confirmed.</p>
+      </section>
+      <p id="failure" role="alert" hidden>We could not place your order. Please try again.</p>
+    </main>
+  </body>
+</html>
