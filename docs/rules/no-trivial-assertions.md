@@ -8,7 +8,7 @@ Disallows assertions whose outcome is fixed when the test is written, and empty 
 
 ## Why
 
-An assertion that compares a value with itself, or a literal with a literal, can never tell you anything about the application: it passes (or fails) no matter what the page does. Such assertions make a test look checked when it is not. AI coding assistants produce them when asked to "add an assertion", and they also leave empty `test.step()` placeholders that report a passing step in the HTML report.
+An assertion that compares a value with itself, or a literal with a literal, can never tell you anything about the application: it passes (or fails) no matter what the page does. Such assertions make a test look checked when it is not. They can appear when an assertion is added only so that a test has one, by hand or with an AI assistant; the same goes for empty `test.step()` placeholders, which report a passing step in the HTML report.
 
 ## What it reports
 

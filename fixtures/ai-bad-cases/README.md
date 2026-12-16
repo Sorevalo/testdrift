@@ -1,6 +1,6 @@
 # AI bad cases
 
-Synthetic Playwright specs with the discipline leaks that the TestDrift presets catch, many of them patterns that AI coding assistants commonly produce. They are lint fixtures only: nothing here runs.
+Synthetic Playwright specs with the discipline leaks that the TestDrift presets catch. The leaks can appear in any suite, including code written with AI assistance. They are lint fixtures only: nothing here runs.
 
 - `<rule>.bad.spec.ts` holds the leaks for one TestDrift rule; `<rule>.good.spec.ts` shows the same tests written without them.
 - `inherited.bad.spec.ts` holds leaks that the `eslint-plugin-playwright` rules in the presets catch.

@@ -8,7 +8,7 @@ Disallows fixed sleeps that bypass `playwright/no-wait-for-timeout`.
 
 ## Why
 
-`playwright/no-wait-for-timeout` reports `page.waitForTimeout()`. Once that rule is on, the same fixed wait often comes back in another form: a promise that resolves from `setTimeout`, `setTimeout` from `node:timers/promises`, or a `sleep()` helper. AI coding assistants write these quickly when a test "needs to wait a bit". A fixed wait is either too short (the test is flaky) or too long (the suite is slow), while Playwright's auto-waiting and web-first assertions wait for the actual condition.
+`playwright/no-wait-for-timeout` reports `page.waitForTimeout()`. Once that rule is on, the same fixed wait often comes back in another form: a promise that resolves from `setTimeout`, `setTimeout` from `node:timers/promises`, or a `sleep()` helper. Such a workaround can come from a quick hand-written fix as well as from AI-assisted code. A fixed wait is either too short (the test is flaky) or too long (the suite is slow), while Playwright's auto-waiting and web-first assertions wait for the actual condition.
 
 ## What it reports
 

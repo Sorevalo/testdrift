@@ -8,7 +8,7 @@ Requires a comment that explains why a group of tests runs in serial mode.
 
 ## Why
 
-Serial mode makes the tests of a group depend on each other. If one test fails, the rest of the group is skipped, and a retry runs the whole group again from the start. Sometimes that is the right design (a flow that cannot be split, a backend with one shared account), but often it hides tests that leak state into each other. AI coding assistants also add `test.describe.serial` to "fix" order-dependent tests. A written reason makes the choice reviewable.
+Serial mode makes the tests of a group depend on each other. If one test fails, the rest of the group is skipped, and a retry runs the whole group again from the start. Sometimes that is the right design (a flow that cannot be split, a backend with one shared account), but often it hides tests that leak state into each other. Serial mode can also be added, by hand or with an AI assistant, as a quick "fix" for order-dependent tests. A written reason makes the choice reviewable.
 
 ## What it reports
 

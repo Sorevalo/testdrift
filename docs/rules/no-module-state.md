@@ -14,7 +14,7 @@ A variable declared at the top of a spec file, or at the top of a `test.describe
 - after a failure Playwright starts a new worker, so a retried test sees a freshly loaded module;
 - `test.only`, `--grep`, and sharding run a subset of the tests, so a value that an earlier test was supposed to set is missing.
 
-AI coding assistants often produce this pattern when one test needs data that another test created (`let orderId;` filled in by the first test, read by the second).
+The pattern appears, for example, when one test needs data that another test created (`let orderId;` filled in by the first test, read by the second), whether the code is written by hand or with an AI assistant.
 
 ## What it reports
 

@@ -3,7 +3,7 @@
 ESLint flat-config presets for Playwright test suites from [TestDrift](https://github.com/Sorevalo/testdrift):
 
 - `recommended`, `strict`, and `typed` presets built on top of [`eslint-plugin-playwright`](https://github.com/mskelton/eslint-plugin-playwright);
-- four rules for discipline leaks that `eslint-plugin-playwright` does not cover, including patterns that AI coding assistants commonly produce: `no-sleep-bypass`, `no-module-state`, `serial-needs-reason`, and `no-trivial-assertions`.
+- four rules for discipline leaks that `eslint-plugin-playwright` does not cover, whether the code is written by hand or with an AI assistant: `no-sleep-bypass`, `no-module-state`, `serial-needs-reason`, and `no-trivial-assertions`.
 
 > **Status:** `0.x`, not yet published to npm. The instructions below apply once `0.1.0` is released.
 
