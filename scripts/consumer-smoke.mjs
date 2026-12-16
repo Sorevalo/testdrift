@@ -18,8 +18,9 @@
  * Node.js version under test; CI uses 22.13.0 and the latest 24.
  *
  * Usage: node scripts/consumer-smoke.mjs <tarball-dir> [work-dir]
- *   (create the tarballs with
- *    npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination <tarball-dir>)
+ *   (create the tarballs with `mkdir -p <tarball-dir>` and
+ *    npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination <tarball-dir>;
+ *    npm pack does not create the directory)
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
