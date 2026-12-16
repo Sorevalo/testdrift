@@ -33,13 +33,15 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./testdrift.policy.schema.json": "./testdrift.policy.schema.json",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "testdrift.policy.schema.json"
   ],
   "engines": {
     "node": "^22.13.0 || >=24"

@@ -97,9 +97,17 @@ describe('parsePolicy', () => {
 });
 
 describe('testdrift.policy.schema.json', () => {
-  it('equals POLICY_SCHEMA (regenerate with scripts/gen-policy-schema.mjs)', () => {
-    const file = JSON.parse(readFileSync(new URL('../../../testdrift.policy.schema.json', import.meta.url), 'utf8')) as unknown;
-    expect(file).toEqual(POLICY_SCHEMA);
+  // The root copy serves `"$schema": "./testdrift.policy.schema.json"` in this
+  // repository; the CLI package ships the second copy.
+  it.each(['../../../testdrift.policy.schema.json', '../../cli/testdrift.policy.schema.json'])(
+    '%s is POLICY_SCHEMA, serialized (regenerate with scripts/gen-policy-schema.mjs)',
+    (file) => {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toBe(`${JSON.stringify(POLICY_SCHEMA, null, 2)}\n`);
+    },
+  );
+
+  it('is identified by its raw.githubusercontent.com URL', () => {
+    expect(POLICY_SCHEMA.$id).toBe('https://raw.githubusercontent.com/Sorevalo/testdrift/main/testdrift.policy.schema.json');
   });
 
   it('lists every policy value with its default', () => {

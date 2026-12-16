@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Sorevalo/testdrift/main/testdrift.policy.schema.json",
+  "title": "TestDrift policy",
+  "description": "Thresholds that turn a Playwright JSON report into a PASS / WARN / FAIL verdict. Omitted values use the built-in defaults. Numeric thresholds trigger when the observed value is greater than the threshold.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "failOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "failedTests": {
+          "description": "FAIL when more tests than this failed.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "emptyRun": {
+          "description": "FAIL when no test executed (zero tests, or all skipped).",
+          "type": "boolean",
+          "default": true
+        },
+        "skippedWithoutReason": {
+          "description": "FAIL when more tests than this were skipped without a reason.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "warnOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "flakyTests": {
+          "description": "WARN when more tests than this were flaky in this run.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "retriedShare": {
+          "description": "WARN when the share of executed tests that were retried is above this (0 to 1).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.05
+        },
+        "p95DurationMs": {
+          "description": "WARN when the P95 latency (last attempt, nearest rank) is above this many milliseconds.",
+          "type": "number",
+          "minimum": 0,
+          "default": 30000
+        }
+      }
+    },
+    "compare": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "failOn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "newFailures": {
+              "description": "FAIL when more tests than this fail now but did not fail in the baseline.",
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        },
+        "warnOn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "newFlaky": {
+              "description": "WARN when more tests than this are flaky now but were not flaky in the baseline.",
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "p95RegressionPct": {
+              "description": "WARN when the P95 latency grew by more than this percentage (together with p95RegressionMinMs).",
+              "type": "number",
+              "minimum": 0,
+              "default": 20
+            },
+            "p95RegressionMinMs": {
+              "description": "WARN when the P95 latency grew by more than this many milliseconds (together with p95RegressionPct).",
+              "type": "number",
+              "minimum": 0,
+              "default": 1000
+            }
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minSampleForPercentiles": {
+          "description": "Minimum number of executed tests for P50 and P95; below it they are n/a.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 20
+        },
+        "maxReportBytes": {
+          "description": "Largest report accepted, in bytes.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 100000000
+        }
+      }
+    }
+  }
+}

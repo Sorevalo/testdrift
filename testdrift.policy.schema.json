@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Sorevalo/testdrift/blob/main/testdrift.policy.schema.json",
+  "$id": "https://raw.githubusercontent.com/Sorevalo/testdrift/main/testdrift.policy.schema.json",
   "title": "TestDrift policy",
   "description": "Thresholds that turn a Playwright JSON report into a PASS / WARN / FAIL verdict. Omitted values use the built-in defaults. Numeric thresholds trigger when the observed value is greater than the threshold.",
   "type": "object",
