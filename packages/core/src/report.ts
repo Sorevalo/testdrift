@@ -83,6 +83,16 @@ const TEST_STATUSES: ReadonlyMap<string, TestStatus> = new Map([
   ['skipped', 'skipped'],
 ]);
 const ATTEMPT_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
+
+/**
+ * Detail for a status value this version does not know. Playwright may add
+ * statuses in a later release, so the message names the value, the known
+ * ones, and the fix.
+ */
+function unknownStatus(kind: 'test' | 'result', value: string, known: Iterable<string>): string {
+  const knownList = [...known].map((status) => JSON.stringify(status)).join(', ');
+  return `unknown ${kind} status ${JSON.stringify(value)} (known: ${knownList}); if a newer Playwright version writes it, upgrade TestDrift`;
+}
 // eslint-disable-next-line no-control-regex -- ANSI escape sequences start with ESC.
 const ANSI_SEQUENCE = /\u001b\[[0-9;]*[A-Za-z]/g;
 
@@ -158,7 +168,7 @@ function readAttempt(reader: ShapeReader, value: unknown, path: string): Attempt
   const result = reader.object(value, path);
   const status = reader.string(result, 'status', path);
   if (!ATTEMPT_STATUSES.has(status)) {
-    throw reader.fail(pathKey(path, 'status'), `unknown result status ${JSON.stringify(status)}`);
+    throw reader.fail(pathKey(path, 'status'), unknownStatus('result', status, ATTEMPT_STATUSES));
   }
   const durationMs = reader.number(result, 'duration', path, { min: 0, integer: false });
   const retry = reader.number(result, 'retry', path, { min: 0, integer: true });
@@ -224,7 +234,7 @@ function readSpec(context: SpecContext, value: unknown, path: string, titles: re
       status = deriveStatus(attempts);
     } else {
       const mapped = TEST_STATUSES.get(rawStatus);
-      if (mapped === undefined) throw reader.fail(pathKey(testPath, 'status'), `unknown test status ${JSON.stringify(rawStatus)}`);
+      if (mapped === undefined) throw reader.fail(pathKey(testPath, 'status'), unknownStatus('test', rawStatus, TEST_STATUSES.keys()));
       status = mapped;
     }
     const baseId = `${specId}|${projectName}`;
