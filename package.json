@@ -21,6 +21,7 @@
     "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test && tsc -p examples/demo",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
+    "bench": "tsc -b && node scripts/bench.mjs",
     "demo": "npm run test --workspace examples/demo",
     "gen-fixtures": "node scripts/gen-fixtures.mjs",
     "check-pins": "node scripts/check-pins.mjs",
