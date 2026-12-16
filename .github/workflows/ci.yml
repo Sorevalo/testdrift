@@ -41,6 +41,8 @@ jobs:
       - name: Check package LICENSE copies
         run: npm run check-licenses
 
+      # Typecheck runs `tsc -b`, which also builds dist/. Lint needs it: the
+      # repository config lints the demo with the built ESLint plugin.
       - name: Typecheck
         run: npm run typecheck
 
@@ -85,5 +87,7 @@ jobs:
       - name: Run the demo in default mode
         run: npm run demo
 
-      - name: Parse the fresh report with core
-        run: npm run check-demo-report
+      # Dogfooding gate: the clean demo must PASS. Annotations and the step
+      # summary come from testdrift itself.
+      - name: Gate the demo report with testdrift check
+        run: npm run check-demo-report -- --format github

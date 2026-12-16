@@ -2,8 +2,14 @@
 // ESLint flat config for the TestDrift repository itself (AGENTS.md §2, §5, §7.4).
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
+
+// Dogfooding (AGENTS.md §4, §9): the demo specs are linted with the shipped
+// presets, loaded from the built plugin, so lint runs after a build (in CI the
+// typecheck step builds).
+const testdrift = await import('@sorevalo/eslint-plugin-testdrift').catch((/** @type {unknown} */ error) => {
+  throw new Error('eslint.config.js lints the demo with the built TestDrift plugin; run "npm run build" first.', { cause: error });
+});
 
 const DETERMINISM = 'packages/core output must depend only on its input (AGENTS.md §7.4).';
 const PURE_CORE = 'packages/core uses no Node or browser APIs and has no runtime dependencies (AGENTS.md §1).';
@@ -125,14 +131,9 @@ export default defineConfig(
     },
   },
   {
-    // Dogfooding until the TestDrift presets exist: the demo specs follow
-    // eslint-plugin-playwright's recommended rules, with a required reason for
-    // every skip and fixme instead of a ban on skips.
+    // The demo specs follow the strict preset: eslint-plugin-playwright's
+    // recommended and strict rules plus the four TestDrift rules.
+    ...testdrift.default.configs.strict,
     files: ['examples/demo/tests/**/*.ts'],
-    extends: [playwright.configs['flat/recommended']],
-    rules: {
-      'playwright/no-skipped-test': 'off',
-      'playwright/require-annotation-reason': 'error',
-    },
   },
 );
