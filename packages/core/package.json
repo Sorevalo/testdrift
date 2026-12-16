@@ -1,0 +1,47 @@
+{
+  "name": "@sorevalo/testdrift-core",
+  "version": "0.1.0",
+  "description": "Deterministic Playwright JSON report parsing, metrics, and policy evaluation. Pure TypeScript with zero runtime dependencies.",
+  "keywords": [
+    "playwright",
+    "test-report",
+    "flaky-tests",
+    "ci",
+    "testing"
+  ],
+  "homepage": "https://github.com/Sorevalo/testdrift/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/Sorevalo/testdrift/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sorevalo/testdrift.git",
+    "directory": "packages/core"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Milan Ivanović",
+    "url": "https://github.com/imilann"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

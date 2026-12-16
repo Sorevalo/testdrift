@@ -1,0 +1,45 @@
+{
+  "name": "testdrift-monorepo",
+  "private": true,
+  "description": "TestDrift monorepo: Playwright test-discipline linting and deterministic JSON report diagnostics.",
+  "license": "MIT",
+  "author": {
+    "name": "Milan Ivanović",
+    "url": "https://github.com/imilann"
+  },
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "examples/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0 <23"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json",
+    "lint": "eslint --max-warnings 0 .",
+    "test": "vitest run",
+    "check-pins": "node scripts/check-pins.mjs",
+    "check-licenses": "node scripts/check-licenses.mjs",
+    "sync-version": "node scripts/sync-version.mjs"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@axe-core/playwright": "4.14.0",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.5",
+    "@typescript-eslint/parser": "8.73.0",
+    "@typescript-eslint/rule-tester": "8.73.0",
+    "@typescript-eslint/utils": "8.73.0",
+    "eslint": "10.15.0",
+    "eslint-plugin-playwright": "2.12.2",
+    "publint": "0.3.25",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

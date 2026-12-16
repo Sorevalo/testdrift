@@ -1,0 +1,60 @@
+{
+  "name": "@sorevalo/eslint-plugin-testdrift",
+  "version": "0.1.0",
+  "description": "ESLint flat-config presets over eslint-plugin-playwright plus four rules for Playwright test-discipline leaks.",
+  "keywords": [
+    "eslint",
+    "eslintplugin",
+    "eslint-plugin",
+    "playwright",
+    "testing"
+  ],
+  "homepage": "https://github.com/Sorevalo/testdrift/tree/main/packages/eslint-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/Sorevalo/testdrift/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sorevalo/testdrift.git",
+    "directory": "packages/eslint-plugin"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Milan Ivanović",
+    "url": "https://github.com/imilann"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@sorevalo/testdrift-core": "0.1.0",
+    "eslint-plugin-playwright": "^2.12.2"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0",
+    "typescript-eslint": "^8.73.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript-eslint": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "description": "Versions allowed past the 2026-11-23 (UTC) pin cutoff because they fix a published advisory that affects this repository (AGENTS.md section 3). Each entry names the package, the exact version, the advisory link, and how the advisory affects this repository.",
+  "exceptions": []
+}
