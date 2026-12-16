@@ -23,7 +23,9 @@
     "test": "vitest run",
     "bench": "tsc -b && node scripts/bench.mjs",
     "demo": "npm run test --workspace examples/demo",
+    "check-demo-report": "node scripts/check-demo-report.mjs",
     "gen-fixtures": "node scripts/gen-fixtures.mjs",
+    "check-packages": "publint run packages/core --strict && publint run packages/eslint-plugin --strict && publint run packages/cli --strict && attw --pack packages/core --profile esm-only && attw --pack packages/eslint-plugin --profile esm-only && attw --pack packages/cli --profile esm-only",
     "check-pins": "node scripts/check-pins.mjs",
     "check-licenses": "node scripts/check-licenses.mjs",
     "sync-version": "node scripts/sync-version.mjs"
