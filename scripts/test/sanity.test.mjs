@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { collectPins, isWithinCutoff } from '../check-pins.mjs';
-import { findVersionProblems } from '../sync-version.mjs';
+import { findVersionModuleProblems, findVersionProblems, readVersionConstant, writeVersionConstant } from '../sync-version.mjs';
 
 /**
  * Builds the root and workspace package entries the scripts work on.
@@ -53,5 +53,20 @@ describe('repository scripts sanity', () => {
     expect(findVersionProblems(drifted)).toEqual([
       'published packages disagree on the version: packages/core=0.1.0, packages/eslint-plugin=0.1.0, packages/cli=0.2.0',
     ]);
+  });
+
+  it('reads, rewrites, and checks the VERSION line of a version module', () => {
+    const text = "// comment\nexport const VERSION = '0.1.0';\n";
+    expect(readVersionConstant(text)).toBe('0.1.0');
+    expect(writeVersionConstant(text, '0.2.0')).toBe("// comment\nexport const VERSION = '0.2.0';\n");
+    expect(() => writeVersionConstant('export const OTHER = 1;\n', '0.2.0')).toThrow(/VERSION/);
+    expect(
+      findVersionModuleProblems('0.1.0', [
+        { file: 'a.ts', text },
+        { file: 'b.ts', text: "export const VERSION = '0.0.9';\n" },
+        { file: 'c.ts', text: 'export {};\n' },
+        { file: 'd.ts', text: null },
+      ]),
+    ).toEqual(['b.ts: VERSION must be "0.1.0", found "0.0.9"', "c.ts: no line `export const VERSION = '<x.y.z>';`", 'd.ts is missing']);
   });
 });

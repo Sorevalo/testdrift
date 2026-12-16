@@ -7,11 +7,13 @@
  * Usage:
  *   node scripts/sync-version.mjs --check
  *     Verifies that the three packages share one version, that every internal
- *     dependency pins exactly that version, and that the three packages declare
- *     the same engines range.
+ *     dependency pins exactly that version, that the three packages declare
+ *     the same engines range, and that every version module (see
+ *     VERSION_MODULES) holds that version.
  *   node scripts/sync-version.mjs <x.y.z>
  *     Sets the version of all three packages, rewrites the internal exact
- *     dependencies, and updates the matching package-lock.json entries.
+ *     dependencies and the version modules, and updates the matching
+ *     package-lock.json entries.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,6 +23,13 @@ import { DEPENDENCY_FIELDS, PUBLISHED_WORKSPACES, REPO_ROOT, isMainModule, loadP
 export const PUBLISHED_ENGINES = '^22.13.0 || >=24';
 
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
+
+/**
+ * Source files that carry the package version for runtime use, as one line
+ * `export const VERSION = '<x.y.z>';` (the ESLint plugin's `meta.version`).
+ */
+export const VERSION_MODULES = Object.freeze(['packages/eslint-plugin/src/version.ts']);
+const VERSION_CONSTANT = /^export const VERSION = '([^'\n]*)';$/m;
 
 /**
  * @typedef {import('./lib/workspace.mjs').PackageEntry} PackageEntry
@@ -91,6 +100,74 @@ export function findVersionProblems({ root, workspaces }) {
     }
   }
   return problems;
+}
+
+/**
+ * The version in a version module's text, or `null` when the line is missing.
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function readVersionConstant(text) {
+  return VERSION_CONSTANT.exec(text)?.[1] ?? null;
+}
+
+/**
+ * The version module's text with `version` in its `VERSION` line.
+ * @param {string} text
+ * @param {string} version
+ * @returns {string}
+ */
+export function writeVersionConstant(text, version) {
+  if (readVersionConstant(text) === null) throw new Error("no line `export const VERSION = '<x.y.z>';`");
+  return text.replace(VERSION_CONSTANT, `export const VERSION = '${version}';`);
+}
+
+/**
+ * Lists the version modules that do not hold `version`.
+ * @param {string | undefined} version the shared package version
+ * @param {{ file: string, text: string | null }[]} modules
+ * @returns {string[]} problems
+ */
+export function findVersionModuleProblems(version, modules) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const { file, text } of modules) {
+    if (text === null) {
+      problems.push(`${file} is missing`);
+      continue;
+    }
+    const found = readVersionConstant(text);
+    if (found === null) problems.push(`${file}: no line \`export const VERSION = '<x.y.z>';\``);
+    else if (version !== undefined && found !== version) problems.push(`${file}: VERSION must be "${version}", found "${found}"`);
+  }
+  return problems;
+}
+
+/**
+ * Reads the version modules; a missing file has `text: null`.
+ * @returns {Promise<{ file: string, text: string | null }[]>}
+ */
+async function readVersionModules() {
+  return Promise.all(
+    VERSION_MODULES.map(async (file) => {
+      try {
+        return { file, text: await readFile(path.join(REPO_ROOT, file), 'utf8') };
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { file, text: null };
+        throw error;
+      }
+    }),
+  );
+}
+
+/**
+ * The version all published packages share, or `undefined` when they disagree.
+ * @param {{ workspaces: PackageEntry[] }} packages
+ */
+function sharedVersion({ workspaces }) {
+  const versions = new Set(workspaces.filter((entry) => PUBLISHED_WORKSPACES.includes(entry.dir)).map((entry) => entry.json.version));
+  const [version] = versions;
+  return versions.size === 1 ? version : undefined;
 }
 
 /**
@@ -174,14 +251,16 @@ async function main() {
 
   const packages = await loadPackages();
   if (arg === '--check') {
-    const problems = findVersionProblems(packages);
+    const problems = [...findVersionProblems(packages), ...findVersionModuleProblems(sharedVersion(packages), await readVersionModules())];
     if (problems.length > 0) {
       for (const problem of problems) console.error(`error: ${problem}`);
       process.exitCode = 1;
       return;
     }
     const version = packages.workspaces.find((ws) => ws.dir === PUBLISHED_WORKSPACES[0])?.json.version;
-    console.log(`sync-version: ${PUBLISHED_WORKSPACES.join(', ')} share version ${String(version)}; internal pins and engines agree.`);
+    console.log(
+      `sync-version: ${PUBLISHED_WORKSPACES.join(', ')} share version ${String(version)}; internal pins, engines, and ${VERSION_MODULES.join(', ')} agree.`,
+    );
     return;
   }
 
@@ -190,8 +269,18 @@ async function main() {
     process.exitCode = 2;
     return;
   }
+  const modules = await readVersionModules();
+  const moduleProblems = findVersionModuleProblems(undefined, modules);
+  if (moduleProblems.length > 0) {
+    for (const problem of moduleProblems) console.error(`error: ${problem}`);
+    process.exitCode = 1;
+    return;
+  }
   const changed = applyVersion(packages, arg);
   for (const entry of changed) await writeJson(entry.file, entry.json);
+  for (const { file, text } of modules) {
+    if (text !== null) await writeFile(path.join(REPO_ROOT, file), writeVersionConstant(text, arg), 'utf8');
+  }
 
   const lockFile = path.join(REPO_ROOT, 'package-lock.json');
   const lock = /** @type {unknown} */ (JSON.parse(await readFile(lockFile, 'utf8')));
@@ -203,13 +292,16 @@ async function main() {
   applyVersionToLockfile(lock, published, arg);
   await writeJson(lockFile, lock);
 
-  const problems = findVersionProblems(await loadPackages());
+  const updated = await loadPackages();
+  const problems = [...findVersionProblems(updated), ...findVersionModuleProblems(sharedVersion(updated), await readVersionModules())];
   if (problems.length > 0) {
     for (const problem of problems) console.error(`error: ${problem}`);
     process.exitCode = 1;
     return;
   }
-  console.log(`sync-version: set ${String(arg)} in ${changed.map((entry) => path.relative(REPO_ROOT, entry.file)).join(', ')} and package-lock.json.`);
+  console.log(
+    `sync-version: set ${String(arg)} in ${[...changed.map((entry) => path.relative(REPO_ROOT, entry.file)), ...VERSION_MODULES].join(', ')} and package-lock.json.`,
+  );
 }
 
 if (isMainModule(import.meta.url)) {
