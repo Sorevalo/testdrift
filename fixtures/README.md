@@ -2,7 +2,7 @@
 
 [`ai-bad-cases/`](ai-bad-cases/README.md) holds lint fixtures for the ESLint plugin; the rest of this page is about report fixtures.
 
-`reports/` holds Playwright JSON reports used by the golden tests and, later, by the CLI and web app parity tests. Every file is a real run of [`examples/demo`](../examples/demo), sanitized by [`scripts/sanitize-fixture.mjs`](../scripts/sanitize-fixture.mjs): paths are rewritten under `/work/demo`, error messages are cut to their first line, and everything outside an allow-list (metadata, config file, stdout, attachments, stack traces) is dropped. Nothing is edited by hand.
+`reports/` holds Playwright JSON reports used by the golden tests of the core and the CLI and, later, by the web app parity tests. Every file is a real run of [`examples/demo`](../examples/demo), sanitized by [`scripts/sanitize-fixture.mjs`](../scripts/sanitize-fixture.mjs): paths are rewritten under `/work/demo`, error messages are cut to their first line, and everything outside an allow-list (metadata, config file, stdout, attachments, stack traces) is dropped. Nothing is edited by hand.
 
 | File | How it was produced | Verdict under the default policy |
 |---|---|---|
@@ -14,6 +14,6 @@
 | `compare-baseline.json` | Default mode | `PASS` |
 | `compare-pr.json` | Same suite, fault `slow` with 2.5 s pages | `PASS` alone; `WARN` against `compare-baseline.json` |
 
-Regenerate them with `npm run gen-fixtures` (all scenarios) or `npm run gen-fixtures -- <name>`. Fixtures are generated once and committed; regenerating changes durations, so the golden values in `packages/core/test/golden.test.ts` must be recomputed by hand from the new files.
+Regenerate them with `npm run gen-fixtures` (all scenarios) or `npm run gen-fixtures -- <name>`. Fixtures are generated once and committed; regenerating changes durations, so the golden values in `packages/core/test/golden.test.ts` must be recomputed by hand from the new files, and the golden Markdown, JSON, and annotation files (`packages/core/test/golden/`, `packages/cli/test/golden/`) must be reviewed and updated.
 
 `scripts/test/fixtures.test.mjs` fails if a fixture contains a local path, a host name, a URL, or a test title with a token that the web app's bundle scan forbids.

@@ -1,6 +1,6 @@
 # TestDrift
 
-> **Status:** `v0.1` in active development. Core, ESLint plugin, and CLI come first; the browser analyzer follows. Every number in this README is measured by CI; nothing is projected.
+> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are implemented and tested in CI but not yet published to npm; the browser analyzer follows. Every number in this README is measured by CI; nothing is projected.
 
 **Playwright test-discipline linting and deterministic JSON report diagnostics, sharing one TypeScript core.**
 
@@ -112,4 +112,10 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
 - **Pin cutoff:** dev dependencies published on or before `2026-11-23` (UTC), enforced by `scripts/check-pins.mjs`; security exceptions are listed with advisory links in `scripts/pin-exceptions.json`.
 - **npm settings:** `save-exact`, `ignore-scripts`, `engine-strict`, `audit-level=high`; CI installs with `npm ci`.
 - **Releases (planned, not yet published):** npm releases will come from GitHub Actions with npm Trusted Publishing and provenance, starting with `0.1.1`. The first `0.1.0` of each package will be a manual bootstrap publish, because a trusted publisher can only be configured for a package that already exists.
-- **Measured status:** *updated at the end of each development phase with test counts, `npm audit`, `publint`, `attw`, and bundle sizes.*
+- **Measured status** (CI on `main`, end of the CLI phase; updated at the end of each development phase):
+  - **Tests:** 618 Vitest tests in 26 files across the core, the ESLint plugin, the CLI, and the repository scripts.
+  - **Dogfooding:** the 25 demo tests are linted with `configs.strict` (0 findings), and the demo run is gated with `testdrift check --format github` (`PASS`).
+  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 27.4 kB, ESLint plugin 15.9 kB, CLI 12.8 kB.
+  - **Consumer smoke:** the packed tarballs install and run on Node `22.13.0` and the latest Node 24 (CLI, ESM and CommonJS ESLint configs without `typescript-eslint`, then a TypeScript spec with `typescript-eslint`).
+  - **`npm audit`:** 0 vulnerabilities.
+  - **Bundle sizes:** the web app is not built yet.
