@@ -1,0 +1,182 @@
+# TestDrift — Engineering Standard & Coding Conventions
+
+This file is the canonical engineering standard for **TestDrift**. It applies equally to human contributors and to AI coding agents. If a rule here cannot be satisfied without a workaround, **stop and ask** instead of inventing a silent workaround.
+
+---
+
+## 1. Product & Scope
+
+- **Product:** **TestDrift** (`https://testdrift.sorevalo.com`, repo `https://github.com/Sorevalo/testdrift`, MIT license). One clear job: lint Playwright test source for discipline leaks (including patterns AI assistants commonly produce) and turn Playwright JSON reports into an explainable **`PASS` / `WARN` / `FAIL`** verdict and PR summary.
+- **Five workspaces, one shared core (npm workspaces monorepo):**
+  1. `packages/core` (`@sorevalo/testdrift-core`): pure TypeScript, `lib: ["ES2023"]`. **Zero Node APIs (`node:*`, `fs`, `path`, `process`), zero DOM/browser globals, zero runtime dependencies.** Owns report parsing, metrics, `compareRuns`, policy validation and evaluation, Markdown rendering, `scanSpecLite`, and the shared `ANNOTATION_REASON_PATTERN` constant.
+  2. `packages/eslint-plugin` (`@sorevalo/eslint-plugin-testdrift`): flat-config presets (`recommended`, `strict`, `typed`) + exactly 4 custom AST rules (§5).
+  3. `packages/cli` (`@sorevalo/testdrift`, `bin: { "testdrift": "./dist/cli.js" }`): evaluates reports and exits `0`, `1`, or `2` (§6).
+  4. `apps/web` (`private: true`): static, browser-only analyzer on Cloudflare Pages. `packages/core` runs **only inside a Web Worker**; the main thread imports core **types only** (`import type`) plus a small typed message protocol, so core ships once.
+  5. `examples/demo` (`private: true`): small synthetic Playwright project. **Default mode** is clean and must `PASS` in CI dogfooding. **Fixture mode** (`TESTDRIFT_FIXTURE_MODE=1`) enables deliberate faults (a retry-dependent failure, slow tests, an unreasoned skip) and is used only to generate fixtures.
+- **Strictly forbidden:** any employer or client code, names, domains, or reports (even sanitized); runtime network calls; analytics; cookies; `localStorage` / `sessionStorage` / IndexedDB; WASM parsers (`'wasm-unsafe-eval'` is forbidden); inline `<script>` / `<style>` / `style=`; Cloudflare Functions, D1, or KV.
+- **Public content rules:** the author's name and the public contact `support@sorevalo.com` may appear in public files. Never commit private emails, street addresses, account identifiers, tokens, or local machine paths. Never publish a number, benchmark, or claim that was not measured in this repository.
+- **No price wording in `apps/web` copy:** never use `price`, `pricing`, `free`, `cost`, `euro`, `eur`, `usd`, `rsd`, `€`, `$` in `apps/web` HTML, meta tags, JSON-LD, or legal pages (write "zero-dependency", not "dependency-free"). This check applies to HTML and copy only, never to bundled JS or fixture data.
+
+## 2. TypeScript & Packaging
+
+- **Compiler flags (all workspaces):** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `noImplicitOverride`. `any` is banned (`@typescript-eslint/no-explicit-any: error`); untrusted data enters as `unknown` and is narrowed by typed guards ("parse, don't validate").
+- **Publishable packages (`packages/*`):**
+  - ESM-only (`"type": "module"`), built with `tsc -b` (no bundler), explicit `"exports"` and `"types"`, `"sideEffects": false`, `"files": ["dist", "README.md", "LICENSE"]`, `"publishConfig": { "access": "public" }`, and an own `README.md`.
+  - **`LICENSE` in every package:** npm packs only the `LICENSE` inside the package directory, never the monorepo root one. Each `packages/*` directory holds an identical copy of the root `LICENSE`, and a CI check fails if any copy differs from the root file.
+  - `"engines": { "node": "^22.13.0 || >=24" }` (the same value in all three packages). Rationale: Node 20 is past end-of-life; 22.12 is the first 22.x release where `require()` of ES modules works without a flag, so CommonJS ESLint configs can load the ESM presets; and the `eslint@10` peer itself requires `^20.19.0 || ^22.13.0 || >=24`, which makes 22.13.0 the effective floor and excludes Node 23. The consumer smoke job (below) proves this on Node `22.13.0` (the declared minimum) and the latest Node 24.
+  - `"repository": { "type": "git", "url": "git+https://github.com/Sorevalo/testdrift.git", "directory": "packages/<name>" }`, `"license": "MIT"`, and `"author"` set to the natural-person author.
+  - `packages/cli` emits `#!/usr/bin/env node` at the top of `dist/cli.js`.
+- **Dependency ranges in published packages:**
+  - Internal workspace dependencies use the **exact** shared version (e.g. `"0.1.0"`), never `"workspace:*"`.
+  - `eslint-plugin-playwright` is a regular `dependency` with a caret range whose minimum equals the pinned dev version (e.g. `"^2.12.2"`). These ranges are edited by hand; `save-exact` applies to the root dev toolchain.
+  - `eslint` is a `peerDependency` (`"^10.0.0"` for `0.x`; ESLint 9 support is a roadmap item, not a claim). `typescript-eslint` is an **optional** peer (`peerDependenciesMeta`), needed only by `configs.typed`.
+  - **Runtime imports of the published plugin:** only `eslint-plugin-playwright` and `@sorevalo/testdrift-core`. Rule modules are typed with `import type` from `eslint` (a peer). `@typescript-eslint/utils`, `@typescript-eslint/parser`, and `@typescript-eslint/rule-tester` are dev dependencies for tests only: never imported at runtime and never referenced from emitted `.d.ts` files. Importing the plugin must work in a project that has no `typescript-eslint` installed.
+- **One version for all three packages.** `scripts/sync-version.mjs` bumps `core`, `eslint-plugin`, and `cli` together and rewrites the internal exact dependencies; CI fails if the versions or the internal dependency pins disagree.
+- **Package integrity in CI:** `npm pack --dry-run`, `publint`, `@arethetypeswrong/cli`, plus a **consumer smoke job**: pack all three tarballs, install them into an empty directory on Node `22.13.0` and the latest Node 24 (outside the monorepo's root `engines`), then run `testdrift --help`, run `testdrift check` on a fixture, and lint a `.js` fixture through both an `eslint.config.mjs` and an `eslint.config.cjs` that load `configs.recommended`, **without** `typescript-eslint` installed. A second step installs `typescript-eslint` and lints a `.ts` fixture with `languageOptions.parser` set to `tseslint.parser` plus `configs.recommended`.
+
+## 3. Supply Chain
+
+- **Root toolchain:** root `package.json` is `"private": true` with `"engines": { "node": ">=22.18.0 <23" }`; `.node-version` = `22.18.0`; `.npmrc` = `save-exact=true`, `ignore-scripts=true`, `engine-strict=true`, `audit-level=high`.
+- **Pin cutoff `2026-11-23` (UTC, inclusive):** every pinned dev dependency version must have been published on or before the cutoff, i.e. before `2026-11-24T00:00:00Z`. `scripts/check-pins.mjs` verifies this with `npm view <pkg> time --json` and fails otherwise. The lockfile is generated once with `npm install --before=2026-11-24T00:00:00Z` (the same boundary; this covers transitive dependencies), committed, and CI uses `npm ci`.
+- **Security exception:** a newer version may bypass the cutoff only when it fixes a published advisory that affects this repository. Each exception lives in `scripts/pin-exceptions.json` with the package, version, advisory link, and reason; `check-pins` reads that file.
+- **Intended pins (each confirmed by `check-pins` in Phase 0):** `typescript@6.0.3` (must stay `<6.1.0`; `typescript-eslint` 8.x rejects newer TypeScript with `ERESOLVE`), `eslint@10.15.0`, `eslint-plugin-playwright@2.12.2`, `typescript-eslint` / `@typescript-eslint/utils` / `@typescript-eslint/rule-tester` / `@typescript-eslint/parser` at `8.73.0`, `@playwright/test@1.65.1` (or `1.65.2` only via a documented security exception), `vite@8.3.8`, `vitest@5.1.1`, `@types/node@22.20.5`; `publint`, `@arethetypeswrong/cli`, and `@axe-core/playwright` resolved in Phase 0. **No `jsdom`.**
+- **New dependencies:** any dependency not listed above needs a one-line justification in the commit message and follows the same cutoff rule.
+- **Playwright browsers:** because `ignore-scripts=true`, browsers are installed explicitly (`npx playwright install --with-deps chromium`) in CI and locally, never inside the Cloudflare Pages build.
+- **GitHub Actions:** every action is pinned by full commit SHA; `persist-credentials: false`; workflow-level `permissions: contents: read`; elevated permissions only on the single job that needs them.
+- **npm Trusted Publishing (`release.yml`):**
+  - Runs on Node `22.18.0` and upgrades npm to an **exact** version, `npm install -g npm@<NPM_RELEASE_VERSION>`, where `NPM_RELEASE_VERSION` is `>=11.5.1`, written in `release.yml`, and checked by `check-pins`. Never `@latest`. There is no Node 24 release job (it would conflict with the root `engines` + `engine-strict`).
+  - Trigger: `workflow_dispatch` only. The publish job uses `environment: release` (required reviewer) and is the only job with `permissions: id-token: write`.
+  - Steps: `npm ci` → full test, lint, and build → `sync-version` consistency check → abort if the version already exists on the registry → publish in order `core` → `eslint-plugin` → `cli` with `npm publish --provenance --access public`. npm versions are immutable, so a partial publish is fixed forward with the next patch version.
+  - Provenance requires a **public** source repository. The first `0.1.0` of each package is published manually by the owner, because a trusted publisher can only be configured for a package that already exists.
+
+## 4. Repository Workflow & AI Usage
+
+- `main` must always pass `npm test`, `npm run lint`, and `npm run build`. Once the repository is public, larger features land through a branch and pull request, and `main` is protected by a ruleset that requires green CI.
+- Commits are small and focused, use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`), and are authored with `41792960+imilann@users.noreply.github.com`.
+- AI-assisted changes are reviewed by the human author before they merge. `docs/AI_WORKFLOW.md` describes only the tools and review steps actually used in this repository. The lint rules shipped here run on this repository's own tests (dogfooding).
+- `AGENTS.md` is the only agent instruction file in this repository. There is no `CLAUDE.md`, `CLAUDE.local.md` or tool-specific copy of these rules; agents that support the AGENTS.md standard read this file directly.
+
+## 5. `packages/eslint-plugin`
+
+- **Presets** are exported as single flat-config objects without `files`, so users scope them themselves (`{ ...configs.recommended, files: ['tests/**/*.ts'] }`). A preset never re-lists a rule that `eslint-plugin-playwright`'s `flat/recommended` already enables.
+- **No parser in presets.** Presets never set `languageOptions.parser`. ESLint's default parser covers `.js` / `.mjs` / `.cjs`; for TypeScript specs the consumer adds a TypeScript parser (the package README shows `languageOptions: { parser: tseslint.parser }`). The 4 rules are syntactic and must work on ASTs from both the default parser and `@typescript-eslint/parser`.
+- **`configs.typed` imports nothing from `typescript-eslint`.** It only adds the rule setting on top of `strict`; the consumer registers the `@typescript-eslint` plugin, the parser, and `parserOptions.projectService` (for example by spreading `tseslint.configs.base` before it). The package README documents this order.
+  1. `configs.recommended`: `eslint-plugin-playwright` `flat/recommended` + `playwright/require-annotation-reason` (configured with `ANNOTATION_REASON_PATTERN`) + `playwright/no-skipped-test: off` + all 4 TestDrift rules.
+  2. `configs.strict`: `recommended` + `playwright/no-raw-locators`, `no-nth-methods`, `no-magic-timeouts`, `no-action-timeout`, `no-export`, `no-commented-out-tests`, `prefer-ending-with-an-expect`, `require-tags`.
+  3. `configs.typed`: `strict` + `@typescript-eslint/no-floating-promises` (requires the consumer's `projectService`).
+- **Before configuring any inherited rule,** confirm it exists in the pinned version and read its option schema from the installed package (`docs/` if the package ships it, otherwise the rule's `meta.schema` in `dist`). Never guess option names.
+- **`ANNOTATION_REASON_PATTERN`** (single source in `core`, imported by the plugin and by `scanSpecLite`): a ticket key (`[A-Z][A-Z0-9]+-\d+`), an issue reference (`#\d+`), or a URL (`https?://\S+`).
+- **Do not reimplement** any existing `eslint-plugin-playwright` rule (`no-wait-for-timeout`, `no-networkidle`, `no-unnecessary-assertions`, `require-tags`, `require-annotation-reason`, and so on).
+- **Exactly 4 custom rules** (syntactic only; none requires type information):
+  1. `testdrift/no-sleep-bypass`: `new Promise(...)` whose executor calls `setTimeout` with the resolver; `await setTimeout(n)` where `setTimeout` is imported from `timers/promises` or `node:timers/promises` (tracked by import binding, not by name); calls to configurable helper names (option `helperNames`, default `["sleep", "delay", "wait"]`).
+  2. `testdrift/no-module-state`: write access inside a `test` or hook callback to a `let` / `var` declared at module scope **or** in a `test.describe` body; mutation of such a `const` array, object, `Map`, or `Set` (`push`, `pop`, `shift`, `unshift`, `splice`, `set`, `add`, `delete`, `clear`, member assignment, the `delete` operator). Read-only access is allowed.
+  3. `testdrift/serial-needs-reason`: `test.describe.serial(...)` and `test.describe.configure({ mode: 'serial' })` without a comment directly above the call, or as the first statement inside it, that has at least 10 non-whitespace characters or matches `ANNOTATION_REASON_PATTERN`.
+  4. `testdrift/no-trivial-assertions`: `expect(<literal>).<matcher>(<literal>)`; `expect(X).toBe(X)` / `toEqual(X)` / `toStrictEqual(X)` where both sides are the same identifier or member chain; `expect(<non-null literal>).toBeTruthy()` / `toBeDefined()` / `not.toBeNull()`; `test.step(name, async () => {})` with an empty body. API-response guidance (`await expect(response).toBeOK()`) is documented in `docs/RULES.md`, not enforced, because it would need type information.
+- **Each rule** has `meta.docs.url` pointing to `docs/rules/<rule>.md`, valid and invalid RuleTester cases, a bad and a good fixture, and a row in `docs/RULES.md`.
+- **RuleTester + Vitest:** assign `RuleTester.afterAll`, `RuleTester.describe`, `RuleTester.it`, and `RuleTester.itOnly` from `vitest` before `new RuleTester(...)`.
+- **Fixture lint exclusion:** `fixtures/ai-bad-cases/**` and `fixtures/specs/**` are excluded from the green `npm run lint` pass and asserted negatively in tests.
+
+## 6. CLI Contract (`packages/cli`)
+
+- **Usage:** `testdrift check --report <file|-> [--baseline <file>] [--policy <file>] [--format md|json|github] [--out <file>] [--strict]`, plus `--version` and `--help`. Honors `NO_COLOR`. Makes no network calls and never runs ESLint.
+- **Exit codes:** `0` = `PASS`, or `WARN` without `--strict`; `1` = `FAIL`, or `WARN` with `--strict`; `2` = usage, file, policy, or parse error.
+- **Streams:** the report goes to stdout (or to `--out`); diagnostics and errors go to stderr.
+- **`--format github`:** appends the Markdown summary to `$GITHUB_STEP_SUMMARY` when that variable is set (truncated well under 1 MiB) and emits at most 10 `::error::` and 10 `::warning::` workflow commands, followed by one summary line for the rest. Every value placed into a workflow command is encoded (`%` → `%25`, `\r` → `%0D`, `\n` → `%0A`, plus `:` and `,` inside properties), because test titles are untrusted and could otherwise inject workflow commands.
+- **Size guard:** the CLI checks the file's byte size (`stat`) against `limits.maxReportBytes` before reading it.
+
+## 7. `packages/core`: Parsing, Metrics, Policy
+
+### 7.1 Input
+- `parsePlaywrightReport(text)` applies a secondary size guard on `text.length` (UTF-16 code units; the byte-size check happens in the CLI and the web app before reading). JSON syntax errors → `ParseError` with the parser position. Shape errors → `ParseError` with the exact JSON path. Unknown extra fields are ignored; missing required fields are errors. Golden fixtures come from Playwright `1.65.x`.
+- Walk `suites → (nested suites) → specs → tests → results`. Read `stats`, `config.shard`, `spec.id`, `spec.file`, `spec.title`, `spec.tags`, `test.projectName`, `test.status`, `test.annotations`, `result.status`, `result.duration`, `result.retry`, `result.workerIndex`, `result.parallelIndex`, `result.annotations`, and `result.error.message`. Never assume `result.shardIndex` exists.
+- **Test identity:** `spec.id` + `projectName`.
+
+### 7.2 Metric definitions (mirrored in `docs/METRICS.md`; each covered by a golden test)
+
+| Metric | Definition |
+|---|---|
+| Status | From `test.status`: `expected` → passed, `unexpected` → failed, `flaky` → flaky, `skipped` → skipped. When missing, derived from the last result. |
+| Executed | Tests whose status is not skipped. |
+| Latency | Duration of the **last attempt**. Used for P50, P95, and outliers. |
+| CI time | Sum of all attempts. Reported separately; never used for percentiles. |
+| Percentile | Nearest-rank over executed latencies: index `ceil(p/100 × n) − 1` of the ascending sort. If `n < limits.minSampleForPercentiles`, the value is `null`, shown as "n/a", and the P95 rule cannot trigger. |
+| Median | Odd `n`: the middle value. Even `n`: `Math.floor` of the mean of the two middle values. |
+| Slow outlier | Latency `> 3 ×` its file's median **and** `> 2000 ms`; computed only for files with at least 3 executed tests. Informational; not part of the verdict. |
+| Retried | More than one attempt. `retriedShare = retried / executed` (0 when executed is 0). |
+| Flaky in this run | `test.status === 'flaky'`, or more than one attempt with the last one passed. A single report measures retries within one run only. |
+| Skipped without reason | A skipped test where no `skip` / `fixme` annotation on the test or its results has a non-empty trimmed description. |
+| Empty run | `executed === 0` (covers zero tests and all-skipped runs, each with its own message). |
+| Worker load | Sum of latency per `parallelIndex`. Valid for a single unmerged report only, because merged shards reuse indexes. |
+| Worker restarts | Attempts where `workerIndex > parallelIndex`. Playwright replaces a worker after a failing test, so this mostly mirrors failures. Labelled "worker restarts (usually after failures)"; informational only. |
+| Paths | `\` normalized to `/` before grouping. |
+
+### 7.3 Policy (`version: 1`, mirrored in `testdrift.policy.schema.json`)
+
+```json
+{
+  "$schema": "./testdrift.policy.schema.json",
+  "version": 1,
+  "failOn":  { "failedTests": 0, "emptyRun": true, "skippedWithoutReason": 0 },
+  "warnOn":  { "flakyTests": 0, "retriedShare": 0.05, "p95DurationMs": 30000 },
+  "compare": {
+    "failOn": { "newFailures": 0 },
+    "warnOn": { "newFlaky": 0, "p95RegressionPct": 20, "p95RegressionMinMs": 1000 }
+  },
+  "limits":  { "minSampleForPercentiles": 20, "maxReportBytes": 100000000 }
+}
+```
+
+- The values above are the **built-in default** used when `--policy` is omitted. A user policy may omit sections; missing values fall back to the defaults.
+- `$schema` is the only extra key allowed. Any other unknown key, a wrong type, a negative number, or a `retriedShare` outside `0..1` → `ParseError` with the JSON path (CLI exit `2`; inline error in the web app).
+- Numeric thresholds trigger when the observed value is **greater than** the threshold.
+- **Compare** rules apply only when a baseline is given. `newFailures` counts tests that fail now and were absent or not failed in the baseline; `newFlaky` works the same way. The P95 regression triggers only when both P95 values are non-null and the delta exceeds **both** `p95RegressionMinMs` and `p95RegressionPct`.
+- **Final verdict** = the worse of the single-run and compare results. Each triggered rule reports its id, observed value, threshold, and up to 20 offending test identities plus a count of the rest. Order: `FAIL` rules before `WARN` rules, then by rule id.
+
+### 7.4 Determinism
+- Banned in `packages/core` and enforced by ESLint (`no-restricted-globals`, `no-restricted-properties`, `no-restricted-syntax`): `Intl`, `toLocaleString` / `toLocaleDateString` / `toLocaleTimeString`, `localeCompare`, `Date`, `Math.random`. `Number.prototype.toFixed` is allowed (its output is defined by the language spec).
+- Every sort uses an explicit comparator with a final tie-breaker on test identity, compared by UTF-16 code units.
+- Output depends only on the input text and the policy; identical inputs produce byte-identical Markdown and JSON in Node and in Chromium.
+
+### 7.5 Untrusted input
+- Dictionaries keyed by titles or paths use `Map` (or `Object.create(null)`), never plain objects.
+- `renderMarkdown` escapes Markdown and HTML metacharacters, neutralizes `@mentions` (inserts U+200B after `@`), never emits raw links or images taken from input, and truncates cleanly below 60,000 characters with "…and K more".
+- `scanSpecLite` uses linear, non-backtracking patterns only (no nested quantifiers, no `.*` followed by more pattern on the same line); input is capped at 512 KB; lines over 10,000 characters are skipped with a notice; module-state detection only looks at indentation 0; results are labelled as heuristic (the ESLint plugin is authoritative); multi-line constructs are a documented blind spot. It runs in the Worker in the web app.
+
+## 8. `apps/web` & Cloudflare Pages
+
+- **Pages:** root directory `/`, build command `npm run build:web` (builds `core` first, then the web app), output directory `apps/web/dist`.
+- **Vite:** `build.assetsInlineLimit: 0`, `build.modulePreload: { polyfill: false }`, `worker.format: 'es'`; the Worker is created with `new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })`. Never `?worker&inline`.
+- **Bundled samples (never fetched; `connect-src 'none'` blocks same-origin `fetch`):** `healthy` → `PASS`; `flaky` → `FAIL`; `slow` → `WARN` (at least 20 executed tests, at least 2 above 31 s, no failures, no flaky tests); `empty` → `FAIL`; plus a compare pair `compare-baseline` / `compare-pr` over the **same** suite with a controlled regression. A golden test binds each sample to its verdict under the default policy.
+- **DOM safety (source-level ESLint in `apps/web`):** ban `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `Function`, `.style`, `setAttribute('style', …)`, `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, and `alert`. Build the DOM with `createElement` / `textContent`; render worker load as SVG `<rect>` via `createElementNS`.
+- **Errors** (invalid JSON, oversized file via `File.size`, bad policy) are shown inline with the JSON path, never via `alert`.
+- **Copy:** user-facing text explains privacy in plain words ("Runs locally · nothing uploaded"; "the page cannot make network requests"). CSP directive names such as `connect-src` appear only in headers, docs, and tests, never in the UI.
+- **Logo:** `apps/web/public/favicon.svg` is the "Worker Bars" logo and the single committed copy of that artwork; the header uses the same file.
+- **Theme:** the default follows `prefers-color-scheme` in CSS; the Day / Night toggle only sets `data-theme="light" | "dark"` on `<html>`. Because nothing is stored, the choice resets on reload; the UI says so.
+- **Accessibility:** WAI-ARIA tabs pattern (`role="tablist"` / `tab` / `tabpanel`, `aria-selected`, `aria-controls`, roving `tabindex`, arrow keys), labelled inputs, visible focus, `prefers-reduced-motion` respected, and an axe-core gate with zero serious or critical violations.
+- **Static pages:** `/terms`, `/privacy`, `404.html`; footer `© 2026 TestDrift` with links to `/terms`, `/privacy`, and `support@sorevalo.com`.
+- **`apps/web/public/_headers` (verbatim):**
+
+  ```text
+  /*
+    Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+    X-Content-Type-Options: nosniff
+    Referrer-Policy: strict-origin-when-cross-origin
+    Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()
+    Cross-Origin-Opener-Policy: same-origin
+    Cross-Origin-Resource-Policy: same-origin
+    Strict-Transport-Security: max-age=86400
+
+  /assets/*
+    Cache-Control: public, max-age=31536000, immutable
+  ```
+
+- **`scripts/verify-dist.mjs`** (a dist-level backstop; source-level ESLint is authoritative): `_headers` contains `connect-src 'none'` and `worker-src 'self'`; no `[FILL IN` unless `ALLOW_PLACEHOLDERS=1` (local use only); no inline `<script>` without `src`, no `<style>` element, and no `style=` attribute in any HTML; JSON-LD (if present) escapes `<` as `\u003c`; no price words in HTML; every internal link resolves to a file in `dist` and uses clean URLs (`/terms`, not `/terms.html`); an exact-pattern scan of JS for forbidden APIs with an explicit allow-list; budgets: `index.html <= 30 KB`, total JS `<= 45 KB` gzip (including samples), CSS `<= 12 KB` gzip, no single asset `> 500 KB`.
+
+## 9. Testing Standards
+
+- **Unit and golden tests** (Vitest) for core, the CLI, and the rules; golden fixtures cover every metric definition in §7.2, including even and odd medians and all-skipped runs.
+- **Robustness:** generated malformed inputs (random JSON, wrong types, deep nesting, huge strings) must produce a typed `ParseError`, never an uncaught exception. XSS, Markdown injection, workflow-command injection, and `__proto__` cases have dedicated tests.
+- **Parity:** the CLI and the web app (real Chromium via `@playwright/test`) produce identical verdicts and Markdown for every `fixtures/reports/*.json`.
+- **No timing assertions as CI gates.** Performance on a 20,000-test report is measured by `npm run bench` and recorded, not asserted on shared runners.
+- **Fixtures** come from real Playwright output of `examples/demo` in fixture mode, passed through `scripts/sanitize-fixture.mjs` (fixed root `/work/demo`; no `metadata`, `configFile`, hostnames, or absolute paths; stack traces reduced to the first message line). A test fails if any fixture contains `/home/`, `/Users/`, a Windows drive path, or a hostname. Fixture test titles avoid tokens that the dist scan forbids (`fetch`, `eval`, `innerHTML`).
+- **Dogfooding:** `examples/demo` (default mode) and the `apps/web` e2e specs are linted with `configs.strict`, and CI gates the demo run with `testdrift check --format github`.
