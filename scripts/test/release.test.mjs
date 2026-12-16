@@ -1,7 +1,8 @@
 // @ts-check
 // The release workflow contract (AGENTS.md §3) and the helpers behind it:
-// dispatch-only trigger, the `release` environment, OIDC only on the publish
-// job, an exact npm version, the version-exists guard, and the publish order.
+// dispatch-only trigger, a build job without OIDC that checks, tests, and packs,
+// a publish job in the `release` environment that only publishes the uploaded
+// tarballs, an exact npm version, the version-exists guard, and the publish order.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { checkNpmReleaseVersion, readNpmReleaseVersion } from '../check-pins.mjs';
@@ -16,41 +17,88 @@ function workflow(name) {
 const release = workflow('release.yml');
 const ci = workflow('ci.yml');
 
+/**
+ * The text of one job in a workflow, from its key to the next job key.
+ * @param {string} text
+ * @param {string} job
+ */
+function jobSection(text, job) {
+  const start = text.indexOf(`\n  ${job}:\n`);
+  if (start < 0) throw new Error(`no job "${job}"`);
+  const next = text.slice(start + 1).search(/\n {2}[a-z-]+:\n/);
+  return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next + 1);
+}
+
+/**
+ * Asserts that every needle occurs in the text, in the given order.
+ * @param {string} text
+ * @param {string[]} needles
+ */
+function expectInOrder(text, needles) {
+  const positions = needles.map((needle) => text.indexOf(needle));
+  for (const [index, position] of positions.entries()) expect(position, needles[index]).toBeGreaterThan(0);
+  expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+}
+
+const PACKAGES_IN_ORDER = ['sorevalo-testdrift-core', 'sorevalo-eslint-plugin-testdrift', 'sorevalo-testdrift'];
+
 describe('release.yml', () => {
+  const build = jobSection(release, 'build');
+  const publish = jobSection(release, 'publish');
+
   it('runs only when dispatched by hand, from main', () => {
     expect(release).toMatch(/^on:\n {2}workflow_dispatch:\n\n/m);
-    expect(release).toContain("if: github.ref == 'refs/heads/main'");
+    expect(build).toContain("    if: github.ref == 'refs/heads/main'\n");
+    expect(publish).toContain("    if: github.ref == 'refs/heads/main'\n");
   });
 
-  it('grants id-token: write only to the publish job, which uses the release environment', () => {
+  it('has a build job and a publish job that needs it', () => {
+    expect(release.match(/^ {2}[a-z-]+:$/gm)).toEqual(['  build:', '  publish:']);
+    expect(publish).toContain('    needs: build\n');
+  });
+
+  it('grants id-token: write and the release environment only to the publish job', () => {
     expect(release).toMatch(/^permissions:\n {2}contents: read\n/m);
     expect(release.match(/id-token: write/g)).toHaveLength(1);
-    expect(release.match(/^ {2}[a-z-]+:$/gm)).toEqual(['  publish:']);
-    expect(release).toContain('    environment: release\n');
+    expect(release.match(/environment:/g)).toHaveLength(1);
+    expect(publish).toContain('    permissions:\n      contents: read\n      id-token: write\n');
+    expect(publish).toContain('    environment: release\n');
+    expect(build).toContain('    permissions:\n      contents: read\n    outputs:');
   });
 
-  it('upgrades npm to an exact NPM_RELEASE_VERSION, never @latest', () => {
+  it('upgrades npm to an exact NPM_RELEASE_VERSION in both jobs, never @latest', () => {
     const version = readNpmReleaseVersion(release);
     expect(checkNpmReleaseVersion(version)).toEqual([]);
-    expect(release).toContain('npm install -g "npm@${NPM_RELEASE_VERSION}"');
+    for (const job of [build, publish]) expect(job).toContain('npm install -g "npm@${NPM_RELEASE_VERSION}"');
     expect(release).not.toMatch(/npm@latest/);
   });
 
-  it('checks, tests, and guards before publishing core, then the ESLint plugin, then the CLI', () => {
-    const steps = [
-      'npm ci',
-      'npm run lint',
-      'npm test',
-      'npm run build',
-      'npm run sync-version -- --check',
-      'node scripts/check-release.mjs',
-      'npm publish -w packages/core --provenance --access public',
-      'npm publish -w packages/eslint-plugin --provenance --access public',
-      'npm publish -w packages/cli --provenance --access public',
-    ];
-    const positions = steps.map((step) => release.indexOf(`run: ${step}\n`));
-    expect(positions.every((position) => position > 0)).toBe(true);
-    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  it('checks, tests, guards, packs, and uploads in the build job', () => {
+    expectInOrder(build, [
+      'run: npm ci\n',
+      'run: npm run lint\n',
+      'run: npm test\n',
+      'run: npm run build\n',
+      'run: npm run sync-version -- --check\n',
+      'run: node scripts/check-release.mjs\n',
+      'npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination "$RUNNER_TEMP/tarballs"\n',
+      'uses: actions/upload-artifact@',
+    ]);
+    expect(build).toContain('          name: npm-tarballs\n');
+    expect(build).toContain('          if-no-files-found: error\n');
+    expect(build).not.toMatch(/npm publish/);
+  });
+
+  it('only downloads the tarballs and publishes core, then the ESLint plugin, then the CLI', () => {
+    const uses = [...publish.matchAll(/uses: ([\w.-]+\/[\w.-]+)@/g)].map((match) => match[1]);
+    expect(uses).toEqual(['actions/setup-node', 'actions/download-artifact']);
+    expect(publish).not.toMatch(/npm (ci|install(?! -g "npm@)|run|test)|node scripts|actions\/checkout/);
+    expect(publish).toContain('          name: npm-tarballs\n');
+    expect(publish).toContain('          digest-mismatch: error\n');
+    expectInOrder(
+      publish,
+      ['uses: actions/download-artifact@', ...PACKAGES_IN_ORDER.map((name) => `run: npm publish "./${name}-\${VERSION}.tgz" --provenance --access public\n`)],
+    );
     expect(release.match(/npm publish/g)).toHaveLength(3);
   });
 });
