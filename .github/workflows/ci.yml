@@ -58,6 +58,9 @@ jobs:
       - name: Check packages (publint, attw)
         run: npm run check-packages
 
+      - name: Pack the packages (dry run)
+        run: npm pack --dry-run -w packages/core -w packages/eslint-plugin -w packages/cli
+
   demo:
     name: Demo run
     runs-on: ubuntu-24.04
@@ -91,3 +94,43 @@ jobs:
       # summary come from testdrift itself.
       - name: Gate the demo report with testdrift check
         run: npm run check-demo-report -- --format github
+
+  consumer-smoke:
+    name: Consumer smoke (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The declared minimum of the published packages and the latest 24.x.
+        node: ['22.13.0', '24']
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (repository toolchain)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack the three packages
+        run: npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination "$RUNNER_TEMP/tarballs"
+
+      - name: Set up Node.js ${{ matrix.node }} (consumer)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Install the tarballs into an empty directory and use them
+        run: node scripts/consumer-smoke.mjs "$RUNNER_TEMP/tarballs" "$RUNNER_TEMP/consumer"
