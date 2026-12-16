@@ -40,8 +40,8 @@ export const DEFAULT_POLICY: Policy = Object.freeze({
   limits: Object.freeze({ minSampleForPercentiles: 20, maxReportBytes: 100000000 }),
 });
 
-/** Upper bound for policy text, far above any real policy. */
-const MAX_POLICY_CHARS = 1_000_000;
+/** Upper bound for policy text (UTF-16 code units), far above any real policy. */
+export const MAX_POLICY_CHARS = 1_000_000;
 
 type FieldKind = 'count' | 'milliseconds' | 'percent' | 'share' | 'boolean' | 'positiveInteger';
 

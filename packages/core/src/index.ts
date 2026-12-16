@@ -17,6 +17,7 @@ export {
   type Verdict,
 } from './evaluate.js';
 export { formatDuration, formatPercent } from './format.js';
+export { JSON_FORMAT_VERSION, renderJson, toJsonReport, type JsonReport } from './json-output.js';
 export { MAX_LABEL_CHARS, MAX_MARKDOWN_CHARS, escapeMarkdown, renderMarkdown, type MarkdownInput } from './markdown.js';
 export {
   SLOW_OUTLIER_FACTOR,
@@ -42,7 +43,7 @@ export {
   type TestRef,
   type WorkerLoad,
 } from './metrics.js';
-export { DEFAULT_POLICY, POLICY_SCHEMA, parsePolicy, validatePolicy, type Policy } from './policy.js';
+export { DEFAULT_POLICY, MAX_POLICY_CHARS, POLICY_SCHEMA, parsePolicy, validatePolicy, type Policy } from './policy.js';
 export {
   MAX_SUITE_DEPTH,
   parsePlaywrightReport,
