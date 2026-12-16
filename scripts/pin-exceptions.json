@@ -1,4 +1,21 @@
 {
-  "description": "Versions allowed past the 2026-11-23 (UTC) pin cutoff because they fix a published advisory that affects this repository (AGENTS.md section 3). Each entry names the package, the exact version, the advisory link, and how the advisory affects this repository.",
-  "exceptions": []
+  "description": "Versions allowed past the 2026-11-23 (UTC) pin cutoff because they fix a published advisory that affects this repository (AGENTS.md section 3). Each entry names the package, the exact version, the advisory link (or links), and how the advisory affects this repository.",
+  "exceptions": [
+    {
+      "package": "cross-spawn",
+      "version": "7.1.2",
+      "advisory": [
+        "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+        "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+        "https://github.com/advisories/GHSA-w3gc-668g-rf8f"
+      ],
+      "reason": "Transitive dependency of eslint, pinned through package.json overrides. The advisories (command and argument injection through cmd.exe) affect Windows only; this is a public repository and contributors may develop on Windows, and anyone who clones it should get a clean npm audit. 7.1.1 is the first version that fixes all three; 7.1.2 is the latest 7.1.x."
+    },
+    {
+      "package": "minimatch",
+      "version": "11.0.10",
+      "advisory": "https://github.com/advisories/GHSA-3924-r96c-gp9w",
+      "reason": "Transitive dependency of eslint and @typescript-eslint/typescript-estree, pinned through package.json overrides. This is a public repository, and anyone who clones it should get a clean npm audit; 11.0.10 is the first fixed version."
+    }
+  ]
 }

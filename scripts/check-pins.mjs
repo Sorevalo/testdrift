@@ -41,7 +41,7 @@ const FETCH_CONCURRENCY = 8;
 /**
  * @typedef {import('./lib/workspace.mjs').PackageEntry} PackageEntry
  * @typedef {{ name: string, version: string, source: string }} Pin
- * @typedef {{ package: string, version: string, advisory: string, reason: string }} PinException
+ * @typedef {{ package: string, version: string, advisories: string[], reason: string }} PinException
  */
 
 /**
@@ -177,12 +177,15 @@ export function parseExceptions(value) {
     }
     const record = /** @type {Record<string, unknown>} */ (entry);
     const { package: name, version, advisory, reason } = record;
+    const advisories = typeof advisory === 'string' ? [advisory] : Array.isArray(advisory) ? advisory : [];
+    const advisoriesValid =
+      advisories.length > 0 && advisories.every((link) => typeof link === 'string' && /^https:\/\/\S+$/.test(link));
     if (typeof name !== 'string' || name === '') problems.push(`${where}.package must be a non-empty string`);
     if (typeof version !== 'string' || parseExactVersion(version) === null) problems.push(`${where}.version must be an exact version`);
-    if (typeof advisory !== 'string' || !/^https:\/\/\S+$/.test(advisory)) problems.push(`${where}.advisory must be an https link to the advisory`);
+    if (!advisoriesValid) problems.push(`${where}.advisory must be an https link to the advisory, or a non-empty array of such links`);
     if (typeof reason !== 'string' || reason.trim() === '') problems.push(`${where}.reason must explain how the advisory affects this repository`);
-    if (typeof name === 'string' && typeof version === 'string' && typeof advisory === 'string' && typeof reason === 'string') {
-      exceptions.push({ package: name, version, advisory, reason });
+    if (typeof name === 'string' && typeof version === 'string' && advisoriesValid && typeof reason === 'string') {
+      exceptions.push({ package: name, version, advisories: /** @type {string[]} */ (advisories), reason });
     }
   });
   return { exceptions, problems };
@@ -323,7 +326,7 @@ async function main() {
       } else if (isWithinCutoff(published)) {
         if (exception) problems.push(`${name}@${version} was published within the cutoff; remove its exception from ${EXCEPTIONS_FILE}`);
       } else if (exception) {
-        status = `exception: ${exception.advisory}`;
+        status = `exception: ${exception.advisories.join(', ')}`;
       } else {
         problems.push(`${name}@${version} was published ${published}, after the cutoff ${CUTOFF_DATE} (UTC), and has no exception in ${EXCEPTIONS_FILE}`);
         status = 'after cutoff';
