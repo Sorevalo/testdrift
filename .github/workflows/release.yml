@@ -1,0 +1,91 @@
+name: Release
+
+# Publishes the three packages to npm with Trusted Publishing (OIDC) and
+# provenance (AGENTS.md §3). Started by hand from the Actions tab only; the
+# `release` environment requires a reviewer before the job runs. The first
+# 0.1.0 of each package is published manually by the owner, because a trusted
+# publisher can only be configured for a package that already exists.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Exact npm release used for publishing (Trusted Publishing needs >= 11.5.1).
+  # scripts/check-pins.mjs checks it against the pin cutoff.
+  NPM_RELEASE_VERSION: 11.21.3
+
+jobs:
+  publish:
+    name: Publish to npm
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Install npm ${{ env.NPM_RELEASE_VERSION }}
+        run: |
+          npm install -g "npm@${NPM_RELEASE_VERSION}"
+          test "$(npm --version)" = "${NPM_RELEASE_VERSION}"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check dependency pins
+        run: npm run check-pins
+
+      - name: Check package LICENSE copies
+        run: npm run check-licenses
+
+      - name: Typecheck (also builds)
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check packages (publint, attw)
+        run: npm run check-packages
+
+      - name: Check package versions
+        run: npm run sync-version -- --check
+
+      - name: Stop if a version is already on npm
+        run: node scripts/check-release.mjs
+
+      # npm versions are immutable: if a later publish fails, fix forward with
+      # the next patch version.
+      - name: Publish @sorevalo/testdrift-core
+        run: npm publish -w packages/core --provenance --access public
+
+      - name: Publish @sorevalo/eslint-plugin-testdrift
+        run: npm publish -w packages/eslint-plugin --provenance --access public
+
+      - name: Publish @sorevalo/testdrift
+        run: npm publish -w packages/cli --provenance --access public

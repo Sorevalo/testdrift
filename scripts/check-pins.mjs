@@ -12,8 +12,8 @@
  * - External runtime dependencies of workspaces use a caret range whose minimum
  *   equals the root dev pin; external peer dependencies have a root dev pin.
  * - typescript stays below 6.1.0 (the typescript-eslint 8.x peer range).
- * - NPM_RELEASE_VERSION in .github/workflows/release.yml, once that workflow
- *   exists, is an exact npm 11.x version >= 11.5.1 within the cutoff.
+ * - NPM_RELEASE_VERSION in .github/workflows/release.yml is an exact npm 11.x
+ *   version >= 11.5.1 within the cutoff.
  *
  * Usage: node scripts/check-pins.mjs
  */
@@ -267,8 +267,6 @@ async function main() {
   problems.push(...parsedExceptions.problems);
   const exceptions = parsedExceptions.exceptions;
 
-  /** @type {string[]} */
-  const notices = [];
   let releaseText = null;
   try {
     releaseText = await readFile(path.join(REPO_ROOT, RELEASE_WORKFLOW), 'utf8');
@@ -276,7 +274,7 @@ async function main() {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
   }
   if (releaseText === null) {
-    notices.push(`${RELEASE_WORKFLOW} does not exist yet; the NPM_RELEASE_VERSION check is skipped.`);
+    problems.push(`${RELEASE_WORKFLOW} is missing, so NPM_RELEASE_VERSION cannot be checked`);
   } else {
     const npmVersion = readNpmReleaseVersion(releaseText);
     const releaseProblems = checkNpmReleaseVersion(npmVersion);
@@ -337,7 +335,6 @@ async function main() {
 
   console.log(`Pinned versions (cutoff ${CUTOFF_DATE} UTC, inclusive):`);
   for (const row of rows) console.log(row);
-  for (const notice of notices) console.log(`notice: ${notice}`);
   if (problems.length > 0) {
     for (const problem of problems) console.error(`error: ${problem}`);
     console.error(`check-pins: ${String(problems.length)} problem(s) found.`);
