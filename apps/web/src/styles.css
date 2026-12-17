@@ -17,6 +17,8 @@
   --accent: #ff6a47;
   --accent-ink: #0d1020;
   --accent-soft: rgba(255, 106, 71, 0.14);
+  /* Accent as text on --accent-soft (selected tab, active filter). */
+  --accent-text: #ff6a47;
   --primary-bg: var(--accent);
   --primary-fg: var(--accent-ink);
   --pass-bg: rgba(22, 163, 74, 0.16);
@@ -47,6 +49,8 @@
   --accent: #e84826;
   --accent-ink: #ffffff;
   --accent-soft: rgba(232, 72, 38, 0.12);
+  /* Darker than --accent so text on --accent-soft keeps a 4.5:1 contrast. */
+  --accent-text: #b8321a;
   --primary-bg: var(--ink);
   --primary-fg: var(--surface);
   --pass-bg: #ecfdf3;
@@ -191,7 +195,7 @@ button.btn-sm {
 button.is-active,
 [role='tab'][aria-selected='true'] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
