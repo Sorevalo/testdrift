@@ -151,7 +151,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 - **Errors** (invalid JSON, oversized file via `File.size`, bad policy) are shown inline with the JSON path, never via `alert`.
 - **Copy:** user-facing text explains privacy in plain words ("Runs locally · nothing uploaded"; "the page cannot make network requests"). CSP directive names such as `connect-src` appear only in headers, docs, and tests, never in the UI.
 - **Logo:** `apps/web/public/favicon.svg` is the "Worker Bars" logo and the single committed copy of that artwork; the header uses the same file.
-- **Theme:** the default follows `prefers-color-scheme` in CSS; the Day / Night toggle only sets `data-theme="light" | "dark"` on `<html>`. Because nothing is stored, the choice resets on reload; the UI says so.
+- **Theme:** Night is the default for everyone: `<html data-theme="dark">` in the markup, independent of `prefers-color-scheme`. The theme control is a switch (`role="switch"`, `aria-checked`, sun / moon icon in a sliding knob) that only flips `data-theme` between `"dark"` and `"light"`. Nothing is stored, so a reload returns to Night.
 - **Accessibility:** WAI-ARIA tabs pattern (`role="tablist"` / `tab` / `tabpanel`, `aria-selected`, `aria-controls`, roving `tabindex`, arrow keys), labelled inputs, visible focus, `prefers-reduced-motion` respected, and an axe-core gate with zero serious or critical violations.
 - **Static pages:** `/terms`, `/privacy`, `404.html`; footer `© 2026 TestDrift` with links to `/terms`, `/privacy`, and `support@sorevalo.com`.
 - **`apps/web/public/_headers` (verbatim):**
