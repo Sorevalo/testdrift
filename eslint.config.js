@@ -174,8 +174,8 @@ export default defineConfig(
   },
   {
     // The web app and its tests: typed linting like the packages. Each of
-    // src, src/worker and test has its own tsconfig (DOM vs. WebWorker libs).
-    files: ['apps/web/src/**/*.ts', 'apps/web/test/**/*.ts'],
+    // src, src/worker, test and e2e has its own tsconfig (DOM vs. WebWorker libs).
+    files: ['apps/web/src/**/*.ts', 'apps/web/test/**/*.ts', 'apps/web/e2e/**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -224,9 +224,10 @@ export default defineConfig(
     },
   },
   {
-    // The demo specs follow the strict preset: eslint-plugin-playwright's
-    // recommended and strict rules plus the four TestDrift rules.
+    // The demo specs and the web app's e2e specs follow the strict preset:
+    // eslint-plugin-playwright's recommended and strict rules plus the four
+    // TestDrift rules (AGENTS.md §9).
     ...testdrift.default.configs.strict,
-    files: ['examples/demo/tests/**/*.ts'],
+    files: ['examples/demo/tests/**/*.ts', 'apps/web/e2e/**/*.ts'],
   },
 );

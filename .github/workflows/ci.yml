@@ -103,6 +103,38 @@ jobs:
       - name: Gate the demo report with testdrift check
         run: npm run check-demo-report -- --format github
 
+  web-e2e:
+    name: Web e2e (Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      # ignore-scripts=true in .npmrc: browsers are installed explicitly.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Builds the packages and the web app (with verify-dist), then runs the
+      # e2e specs against scripts/serve-dist.mjs, which applies _headers.
+      - name: Run the web e2e tests
+        run: npm run e2e
+
+      # Dogfooding: the e2e run itself is gated with testdrift check.
+      - name: Gate the e2e report with testdrift check
+        run: npm run check-e2e-report -- --format github
+
   consumer-smoke:
     name: Consumer smoke (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
