@@ -1,12 +1,12 @@
 # TestDrift
 
-> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer is built and tested in this repository and goes live with its first Cloudflare Pages deployment. Every number in this README is measured; nothing is projected.
+> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer runs at [testdrift.sorevalo.com](https://testdrift.sorevalo.com) on Cloudflare Pages. Every number in this README is measured; nothing is projected.
 
 **Playwright test-discipline linting and deterministic JSON report diagnostics, sharing one TypeScript core.**
 
 - **Author:** Milan Ivanović ([`@imilann`](https://github.com/imilann)) · Senior QA Engineer / QA Lead
 - **Contact:** `support@sorevalo.com` · **License:** MIT
-- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com) *(not live yet)*
+- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com)
 
 ---
 
