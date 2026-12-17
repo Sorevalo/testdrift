@@ -1,11 +1,12 @@
-// The Worker side of the web app: request handling, the size guard, errors,
-// and the view built from core. Runs in Node; the same modules run in the
+// The Worker side of the web app: request handling, the size guards, errors,
+// and the views built from core. Runs in Node; the same modules run in the
 // browser Worker.
 import { readFileSync } from 'node:fs';
-import { DEFAULT_POLICY, analyzeReports } from '@sorevalo/testdrift-core';
+import { DEFAULT_POLICY, MAX_POLICY_CHARS, POLICY_SCHEMA, analyzeReports, parsePolicy } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_NAMES, type ReportFile, type SampleName, type WorkerResponse } from '../src/protocol.js';
-import { handleRequest } from '../src/worker/handle.js';
+import { SAMPLE_NAMES, type InputFile, type SampleName, type WorkerRequest, type WorkerResponse } from '../src/protocol.js';
+import { buildCompareView } from '../src/worker/compare-view.js';
+import { MAX_POLICY_BYTES, handleRequest, policyFileText } from '../src/worker/handle.js';
 import { SAMPLE_TEXTS } from '../src/worker/samples.js';
 import { buildView } from '../src/worker/view.js';
 
@@ -19,76 +20,124 @@ function coreGoldenMarkdown(name: string): string {
   return readFileSync(new URL(`../../../packages/core/test/golden/${name}.md`, import.meta.url), 'utf8');
 }
 
-function fileOf(text: string, name = 'report.json', size = new TextEncoder().encode(text).byteLength): ReportFile {
+function fileOf(text: string, name = 'report.json', size = new TextEncoder().encode(text).byteLength): InputFile {
   return { name, size, text: () => Promise.resolve(text) };
 }
 
-function analysis(response: WorkerResponse): Extract<WorkerResponse, { type: 'analysis' }> {
-  if (response.type !== 'analysis') throw new Error(`expected an analysis, got ${JSON.stringify(response)}`);
-  return response;
+/** A file whose size is above a limit; reading it fails the test. */
+function unreadableFile(name: string, size: number): InputFile {
+  return {
+    name,
+    size,
+    text: () => {
+      throw new Error(`${name} must not be read`);
+    },
+  };
 }
 
-function failure(response: WorkerResponse): Extract<WorkerResponse, { type: 'error' }> {
-  if (response.type !== 'error') throw new Error('expected an error response');
-  return response;
+function handle(request: WorkerRequest): Promise<WorkerResponse> {
+  return handleRequest(request, context);
+}
+
+function expectType<T extends WorkerResponse['type']>(response: WorkerResponse, type: T): Extract<WorkerResponse, { type: T }> {
+  if (response.type !== type) throw new Error(`expected a ${type} response, got ${JSON.stringify(response)}`);
+  return response as Extract<WorkerResponse, { type: T }>;
+}
+
+function analyzeSample(sample: SampleName, policyText: string | null = null): Promise<WorkerResponse> {
+  return handle({ type: 'analyze', requestId: 1, report: { kind: 'sample', sample }, policyText });
+}
+
+function analyzeFile(file: InputFile, policyText: string | null = null): Promise<WorkerResponse> {
+  return handle({ type: 'analyze', requestId: 1, report: { kind: 'file', file }, policyText });
 }
 
 describe('bundled samples', () => {
-  const expected: Record<SampleName, 'PASS' | 'WARN' | 'FAIL'> = { healthy: 'PASS', flaky: 'FAIL', slow: 'WARN', empty: 'FAIL' };
+  const expected: Record<SampleName, 'PASS' | 'WARN' | 'FAIL'> = {
+    healthy: 'PASS',
+    flaky: 'FAIL',
+    slow: 'WARN',
+    empty: 'FAIL',
+    'compare-baseline': 'PASS',
+    'compare-pr': 'PASS',
+  };
 
   it('are the committed fixtures, byte for byte', () => {
     for (const name of SAMPLE_NAMES) expect(SAMPLE_TEXTS[name]).toBe(fixtureText(name));
   });
 
   it.each(SAMPLE_NAMES)('%s gets its documented verdict under the default policy', async (sample) => {
-    const response = analysis(await handleRequest({ type: 'analyze-sample', requestId: 7, sample }, context));
+    const response = expectType(await handle({ type: 'analyze', requestId: 7, report: { kind: 'sample', sample }, policyText: null }), 'analysis');
     expect(response.requestId).toBe(7);
     expect(response.source).toEqual({ kind: 'sample', name: sample });
     expect(response.view.verdict).toBe(expected[sample]);
   });
 
   it.each(SAMPLE_NAMES)('%s renders the same PR Markdown as core and the CLI', async (sample) => {
-    const response = analysis(await handleRequest({ type: 'analyze-sample', requestId: 1, sample }, context));
-    expect(response.view.markdown).toBe(coreGoldenMarkdown(sample));
+    expect(expectType(await analyzeSample(sample), 'analysis').view.markdown).toBe(coreGoldenMarkdown(sample));
   });
 
   it('a picked file gives the same view as the bundled sample', async () => {
-    const fromSample = analysis(await handleRequest({ type: 'analyze-sample', requestId: 1, sample: 'flaky' }, context));
-    const fromFile = analysis(await handleRequest({ type: 'analyze-file', requestId: 2, file: fileOf(fixtureText('flaky'), 'flaky.json') }, context));
+    const fromSample = expectType(await analyzeSample('flaky'), 'analysis');
+    const fromFile = expectType(await analyzeFile(fileOf(fixtureText('flaky'), 'flaky.json')), 'analysis');
     expect(fromFile.view).toEqual(fromSample.view);
     expect(fromFile.source).toEqual({ kind: 'file', name: 'flaky.json' });
   });
 });
 
+describe('policy in analyses', () => {
+  const relaxed = JSON.stringify({
+    version: 1,
+    failOn: { failedTests: 1, skippedWithoutReason: 1 },
+    warnOn: { flakyTests: 1, retriedShare: 0.5 },
+  });
+
+  it('judges with the editor policy exactly like core with the same policy file', async () => {
+    const response = expectType(await analyzeSample('flaky', relaxed), 'analysis');
+    expect(response.view.verdict).toBe('PASS');
+    expect(response.view).toEqual(buildView(analyzeReports({ reportText: fixtureText('flaky'), policyText: relaxed })));
+  });
+
+  it('a JSON text of the default policy gives the same view as no policy', async () => {
+    const withText = expectType(await analyzeSample('slow', JSON.stringify(DEFAULT_POLICY)), 'analysis');
+    expect(withText.view).toEqual(expectType(await analyzeSample('slow'), 'analysis').view);
+  });
+
+  it('applies the policy size limit to a file before reading it', async () => {
+    const policyText = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
+    const response = expectType(await analyzeFile(unreadableFile('big.json', 101), policyText), 'error');
+    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).' });
+  });
+
+  it('rejects an invalid policy with its JSON path', async () => {
+    const response = expectType(await analyzeSample('healthy', '{"version":1,"warnOn":{"retriedShare":1.5}}'), 'error');
+    expect(response.error).toEqual({
+      kind: 'policy',
+      path: '$.warnOn.retriedShare',
+      message: 'Invalid policy at $.warnOn.retriedShare: expected a number from 0 to 1, found 1.5.',
+    });
+  });
+});
+
 describe('inline errors', () => {
   it('rejects an oversized file from its size, before reading it', async () => {
-    let read = false;
-    const file: ReportFile = {
-      name: 'huge.json',
-      size: DEFAULT_POLICY.limits.maxReportBytes + 1,
-      text: () => {
-        read = true;
-        return Promise.resolve('{}');
-      },
-    };
-    const response = failure(await handleRequest({ type: 'analyze-file', requestId: 3, file }, context));
-    expect(read).toBe(false);
+    const size = DEFAULT_POLICY.limits.maxReportBytes + 1;
+    const response = expectType(await handle({ type: 'analyze', requestId: 3, report: { kind: 'file', file: unreadableFile('huge.json', size) }, policyText: null }), 'error');
     expect(response.requestId).toBe(3);
     expect(response.error).toEqual({
       kind: 'size',
       path: '$',
-      message: `The report file is ${String(DEFAULT_POLICY.limits.maxReportBytes + 1)} bytes, above limits.maxReportBytes (${String(DEFAULT_POLICY.limits.maxReportBytes)} bytes).`,
+      message: `The report file is ${String(size)} bytes, above limits.maxReportBytes (${String(DEFAULT_POLICY.limits.maxReportBytes)} bytes).`,
     });
   });
 
   it('accepts a file exactly at the limit', async () => {
-    const text = fixtureText('healthy');
-    const file = fileOf(text, 'at-limit.json', DEFAULT_POLICY.limits.maxReportBytes);
-    expect(analysis(await handleRequest({ type: 'analyze-file', requestId: 1, file }, context)).view.verdict).toBe('PASS');
+    const file = fileOf(fixtureText('healthy'), 'at-limit.json', DEFAULT_POLICY.limits.maxReportBytes);
+    expect(expectType(await analyzeFile(file), 'analysis').view.verdict).toBe('PASS');
   });
 
   it('shows a JSON syntax error with core message and path', async () => {
-    const response = failure(await handleRequest({ type: 'analyze-file', requestId: 1, file: fileOf('{"suites": [') }, context));
+    const response = expectType(await analyzeFile(fileOf('{"suites": [')), 'error');
     expect(response.error.kind).toBe('syntax');
     expect(response.error.path).toBe('$');
     expect(response.error.message).toMatch(/line 1/);
@@ -97,7 +146,7 @@ describe('inline errors', () => {
   it('shows a shape error with the exact JSON path', async () => {
     const report = JSON.parse(fixtureText('healthy')) as { stats: { duration: unknown } };
     report.stats.duration = 'long';
-    const response = failure(await handleRequest({ type: 'analyze-file', requestId: 1, file: fileOf(JSON.stringify(report)) }, context));
+    const response = expectType(await analyzeFile(fileOf(JSON.stringify(report))), 'error');
     expect(response.error).toEqual({
       kind: 'shape',
       path: '$.stats.duration',
@@ -106,9 +155,173 @@ describe('inline errors', () => {
   });
 
   it('turns an unexpected failure into an internal error instead of throwing', async () => {
-    const file: ReportFile = { name: 'broken.json', size: 10, text: () => Promise.reject(new Error('read failed')) };
-    const response = failure(await handleRequest({ type: 'analyze-file', requestId: 1, file }, context));
-    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error while analyzing the report: read failed' });
+    const file: InputFile = { name: 'broken.json', size: 10, text: () => Promise.reject(new Error('read failed')) };
+    const response = expectType(await analyzeFile(file), 'error');
+    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed' });
+  });
+});
+
+describe('compare', () => {
+  const samplePair = { baseline: { kind: 'sample', sample: 'compare-baseline' }, current: { kind: 'sample', sample: 'compare-pr' } } as const;
+
+  it('the sample pair gets WARN for the P95 regression, with the same Markdown as core and the CLI', async () => {
+    const response = expectType(await handle({ type: 'compare', requestId: 4, ...samplePair, policyText: null }), 'comparison');
+    expect(response.requestId).toBe(4);
+    expect(response.baseline).toEqual({ kind: 'sample', name: 'compare-baseline' });
+    expect(response.current).toEqual({ kind: 'sample', name: 'compare-pr' });
+    expect(response.view.verdict).toBe('WARN');
+    expect(response.view.rules.map((rule) => rule.id)).toEqual(['compare.warnOn.p95Regression']);
+    expect(response.view.markdown).toBe(coreGoldenMarkdown('compare-pair'));
+  });
+
+  it('summarizes the comparison with core numbers and formatting', async () => {
+    const { view } = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
+    expect(view.summary).toEqual({
+      inBoth: 25,
+      added: 0,
+      removed: 0,
+      newFailures: 0,
+      newFlaky: 0,
+      p95BaselineText: '287 ms',
+      p95CurrentText: '2.6 s',
+      p95DeltaText: '+2.3 s',
+      p95DeltaPctText: '+804.5%',
+      minSampleForPercentiles: 20,
+    });
+    expect(view.latencyThresholdText).toBe('1.0 s');
+    expect(view.changes.map((row) => [row.kind, row.title, row.baselineText, row.currentText, row.deltaText])).toEqual([
+      ['slower', 'account › lists the recent orders', 'PASSED · 160 ms', 'PASSED · 2.7 s', '+2.5 s'],
+      ['slower', 'catalog › finds products by name', 'PASSED · 100 ms', 'PASSED · 2.6 s', '+2.5 s'],
+    ]);
+  });
+
+  it('chosen files give the same view as the sample pair', async () => {
+    const fromSamples = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
+    const fromFiles = expectType(
+      await handle({
+        type: 'compare',
+        requestId: 2,
+        baseline: { kind: 'file', file: fileOf(fixtureText('compare-baseline'), 'main.json') },
+        current: { kind: 'file', file: fileOf(fixtureText('compare-pr'), 'pr.json') },
+        policyText: null,
+      }),
+      'comparison',
+    );
+    expect(fromFiles.view).toEqual(fromSamples.view);
+    expect([fromFiles.baseline.name, fromFiles.current.name]).toEqual(['main.json', 'pr.json']);
+  });
+
+  it('applies the compare section of the policy', async () => {
+    const policyText = JSON.stringify({ version: 1, compare: { warnOn: { p95RegressionPct: 1000 } } });
+    const response = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText }), 'comparison');
+    expect(response.view.verdict).toBe('PASS');
+    expect(response.view.markdown).toBe(
+      analyzeReports({ reportText: fixtureText('compare-pr'), baselineText: fixtureText('compare-baseline'), policyText }).markdown,
+    );
+  });
+
+  it('lists status changes, new failures, and removed tests', () => {
+    const regressed = buildCompareView(analyzeReports({ reportText: fixtureText('flaky'), baselineText: fixtureText('healthy') }));
+    expect(regressed.verdict).toBe('FAIL');
+    expect(regressed.summary.newFailures).toBe(1);
+    expect(regressed.summary.newFlaky).toBe(1);
+    expect(regressed.summary.p95DeltaText).toBe('-115 ms');
+    expect(regressed.summary.p95DeltaPctText).toBe('-22.9%');
+    expect(regressed.changes.map((row) => [row.change, row.tone])).toEqual([
+      ['passed → flaky', 'WARN'],
+      ['passed → failed', 'FAIL'],
+      ['passed → skipped', 'MUTED'],
+    ]);
+    expect(regressed.changes.find((row) => row.change === 'passed → skipped')?.deltaText).toBe('—');
+
+    const fixed = buildCompareView(analyzeReports({ reportText: fixtureText('healthy'), baselineText: fixtureText('flaky') }));
+    expect(fixed.changes.map((row) => [row.change, row.tone])).toEqual([
+      ['flaky → passed', 'PASS'],
+      ['failed → passed', 'PASS'],
+      ['skipped → passed', 'PASS'],
+    ]);
+
+    const emptied = buildCompareView(analyzeReports({ reportText: fixtureText('empty'), baselineText: fixtureText('healthy') }));
+    expect(emptied.summary.removed).toBe(25);
+    expect(emptied.summary.p95DeltaText).toBe('n/a');
+    expect(emptied.summary.p95DeltaPctText).toBeNull();
+    expect(emptied.changes.every((row) => row.kind === 'removed' && row.currentText === '—')).toBe(true);
+    expect(emptied.changes).toHaveLength(25);
+  });
+
+  it('names the baseline in its errors and guards its size', async () => {
+    const broken = await handle({
+      type: 'compare',
+      requestId: 1,
+      baseline: { kind: 'file', file: fileOf('{"suites": []}') },
+      current: { kind: 'sample', sample: 'compare-pr' },
+      policyText: null,
+    });
+    expect(expectType(broken, 'error').error.message).toMatch(/^Invalid baseline report at \$/);
+    const huge = await handle({
+      type: 'compare',
+      requestId: 1,
+      baseline: { kind: 'file', file: unreadableFile('main.json', DEFAULT_POLICY.limits.maxReportBytes + 1) },
+      current: { kind: 'sample', sample: 'compare-pr' },
+      policyText: null,
+    });
+    expect(expectType(huge, 'error').error.message).toMatch(/^The baseline report file is \d+ bytes, above limits\.maxReportBytes/);
+  });
+
+  it('views are structured-cloneable, so they can cross the Worker boundary', async () => {
+    const { view } = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
+    expect(structuredClone(view)).toEqual(view);
+  });
+});
+
+describe('policy requests', () => {
+  function policyRequest(input: Extract<WorkerRequest, { type: 'policy' }>['input']): Promise<WorkerResponse> {
+    return handle({ type: 'policy', requestId: 5, input });
+  }
+
+  it('sends the built-in default and a valid version 1 file for it', async () => {
+    const response = expectType(await policyRequest({ kind: 'default' }), 'policy');
+    expect(response.requestId).toBe(5);
+    expect(response.policy).toEqual(DEFAULT_POLICY);
+    expect(response.fileText.endsWith('}\n')).toBe(true);
+    const file = JSON.parse(response.fileText) as Record<string, unknown>;
+    expect(Object.keys(file)).toEqual(['$schema', 'version', 'failOn', 'warnOn', 'compare', 'limits']);
+    expect(file.$schema).toBe(POLICY_SCHEMA.$id);
+    expect(parsePolicy(response.fileText)).toEqual(DEFAULT_POLICY);
+  });
+
+  it('completes a partial policy with the defaults', async () => {
+    const response = expectType(await policyRequest({ kind: 'text', text: '{"version":1,"warnOn":{"flakyTests":3}}' }), 'policy');
+    expect(response.policy).toEqual({ ...DEFAULT_POLICY, warnOn: { ...DEFAULT_POLICY.warnOn, flakyTests: 3 } });
+    expect(parsePolicy(response.fileText)).toEqual(response.policy);
+    expect(response.fileText).toBe(policyFileText(response.policy));
+  });
+
+  it('rejects an empty editor field with its JSON path', async () => {
+    const text = JSON.stringify({ version: 1, failOn: { failedTests: null } });
+    expect(expectType(await policyRequest({ kind: 'text', text }), 'error').error).toEqual({
+      kind: 'policy',
+      path: '$.failOn.failedTests',
+      message: 'Invalid policy at $.failOn.failedTests: expected a number, found null.',
+    });
+  });
+
+  it('imports a policy file, and rejects unknown keys and bad JSON with their paths', async () => {
+    const imported = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"limits":{"minSampleForPercentiles":5}}', 'team.json') }), 'policy');
+    expect(imported.policy.limits.minSampleForPercentiles).toBe(5);
+    const unknown = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"warnOn":{"slowTests":1}}') }), 'error');
+    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.' });
+    expect(expectType(await policyRequest({ kind: 'file', file: fileOf('{"version": 1,') }), 'error').error.kind).toBe('syntax');
+  });
+
+  it('guards the policy file size before reading it, like the CLI', async () => {
+    expect(MAX_POLICY_BYTES).toBe(MAX_POLICY_CHARS * 3);
+    const response = expectType(await policyRequest({ kind: 'file', file: unreadableFile('huge.json', MAX_POLICY_BYTES + 1) }), 'error');
+    expect(response.error).toEqual({
+      kind: 'size',
+      path: '$',
+      message: `The policy file is ${String(MAX_POLICY_BYTES + 1)} bytes, above the policy size limit (${String(MAX_POLICY_BYTES)} bytes).`,
+    });
   });
 });
 

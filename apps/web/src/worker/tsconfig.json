@@ -8,5 +8,5 @@
     "lib": ["ES2023", "WebWorker"],
     "types": []
   },
-  "include": ["**/*.ts", "../protocol.ts"]
+  "include": ["**/*.ts", "../protocol.ts", "../raw.d.ts"]
 }

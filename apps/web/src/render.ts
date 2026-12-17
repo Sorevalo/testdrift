@@ -1,14 +1,19 @@
 // Renders a Worker AnalysisView: verdict banner, KPI tiles, worker load as SVG
-// bars, the diagnostics table, and the PR Markdown.
+// bars, the diagnostics table, and the PR Markdown. Also the verdict banner,
+// KPI tile, and inline error helpers the other tabs share.
+import type { Verdict } from '@sorevalo/testdrift-core';
 import { MAX_TABLE_ROWS, filterRows, type DiagnosticsFilter } from './diagnostics.js';
 import { el, svgEl } from './dom.js';
 import type { AnalysisView, ErrorView, MetricsView, RuleView, TestRow, WorkerLoadView } from './protocol.js';
 
-export interface SingleRunElements {
+export interface VerdictElements {
   readonly verdictBox: HTMLElement;
   readonly verdictBadge: HTMLElement;
   readonly verdictSubtitle: HTMLElement;
   readonly verdictReasons: HTMLElement;
+}
+
+export interface SingleRunElements extends VerdictElements {
   readonly kpiGrid: HTMLElement;
   readonly workerBars: HTMLElement;
   readonly workerNote: HTMLElement;
@@ -30,7 +35,7 @@ function reasonItem(rule: RuleView): HTMLLIElement {
   return item;
 }
 
-function kpi(label: string, value: string, sub: string): HTMLDivElement {
+export function kpi(label: string, value: string, sub: string): HTMLDivElement {
   return el('div', { className: 'kpi' }, [
     el('div', { className: 'kpi-label', text: label }),
     el('div', { className: 'kpi-val', text: value }),
@@ -119,13 +124,18 @@ export function renderDiagnostics(elements: SingleRunElements, view: AnalysisVie
     : '';
 }
 
-export function renderSingleRun(elements: SingleRunElements, view: AnalysisView, filter: DiagnosticsFilter): void {
-  const count = view.rules.length;
-  elements.verdictBox.className = `verdict ${view.verdict}`;
-  elements.verdictBadge.textContent = view.verdict;
+/** The verdict banner: badge, how many rules triggered, and each rule with a few offenders. */
+export function renderVerdict(elements: VerdictElements, verdict: Verdict, rules: readonly RuleView[]): void {
+  const count = rules.length;
+  elements.verdictBox.className = `verdict ${verdict}`;
+  elements.verdictBadge.textContent = verdict;
   elements.verdictSubtitle.textContent =
     count === 0 ? 'All policy checks passed.' : `${String(count)} policy ${count === 1 ? 'rule' : 'rules'} triggered.`;
-  elements.verdictReasons.replaceChildren(...view.rules.map(reasonItem));
+  elements.verdictReasons.replaceChildren(...rules.map(reasonItem));
+}
+
+export function renderSingleRun(elements: SingleRunElements, view: AnalysisView, filter: DiagnosticsFilter): void {
+  renderVerdict(elements, view.verdict, view.rules);
   elements.kpiGrid.replaceChildren(...kpiTiles(view.metrics));
   elements.workerBars.replaceChildren(...workerRows(view.workers));
   elements.workerNote.textContent = `Worker restarts (usually after failures): ${String(view.metrics.workerRestarts)}. Valid for a single unmerged report.`;
@@ -133,13 +143,17 @@ export function renderSingleRun(elements: SingleRunElements, view: AnalysisView,
   elements.markdown.textContent = view.markdown;
 }
 
-/** Shows an inline error with its JSON path, or hides the box for null. */
-export function renderError(box: HTMLElement, error: ErrorView | null): void {
+/**
+ * Shows an inline error with its JSON path after a short lead ("Could not use
+ * this file."), and an optional closing note; hides the box for null.
+ */
+export function renderError(box: HTMLElement, error: ErrorView | null, lead = 'Could not use this file.', note = ''): void {
   if (error === null) {
     box.hidden = true;
     box.replaceChildren();
     return;
   }
-  box.replaceChildren(el('strong', { text: 'Could not use this file. ' }), `${error.message} `, el('code', { text: error.path }));
+  box.replaceChildren(el('strong', { text: `${lead} ` }), `${error.message} `, el('code', { text: error.path }));
+  if (note !== '') box.append(` ${note}`);
   box.hidden = false;
 }

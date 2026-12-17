@@ -11,12 +11,13 @@ import {
   isSkippedWithoutReason,
   latencyMs,
   type Analysis,
+  type Evaluation,
   type SlowOutlier,
   type TestCase,
 } from '@sorevalo/testdrift-core';
 import type { AnalysisView, MetricsView, RuleView, TestRow, WorkerLoadView } from '../protocol.js';
 
-function optionalDuration(ms: number | null): string {
+export function optionalDuration(ms: number | null): string {
   return ms === null ? 'n/a' : formatDuration(ms);
 }
 
@@ -77,17 +78,20 @@ function testRow(test: TestCase, outliers: ReadonlyMap<string, SlowOutlier>): Te
   };
 }
 
-export function buildView(analysis: Analysis): AnalysisView {
-  const { metrics, run } = analysis.current;
-  const outliers = new Map(metrics.slowOutliers.map((outlier) => [outlier.test.id, outlier]));
-
-  const rules: RuleView[] = analysis.evaluation.rules.map((rule) => ({
+/** Triggered rules with their offending tests as labels, in core's order. */
+export function ruleViews(evaluation: Evaluation): RuleView[] {
+  return evaluation.rules.map((rule) => ({
     id: rule.id,
     level: rule.level,
     message: rule.message,
     tests: rule.tests.map((test) => test.label),
     moreTests: rule.moreTests,
   }));
+}
+
+export function buildView(analysis: Analysis): AnalysisView {
+  const { metrics, run } = analysis.current;
+  const outliers = new Map(metrics.slowOutliers.map((outlier) => [outlier.test.id, outlier]));
 
   const metricsView: MetricsView = {
     total: metrics.total,
@@ -115,7 +119,7 @@ export function buildView(analysis: Analysis): AnalysisView {
 
   return {
     verdict: analysis.evaluation.verdict,
-    rules,
+    rules: ruleViews(analysis.evaluation),
     metrics: metricsView,
     workers,
     tests: [...run.tests].sort(compareTests).map((test) => testRow(test, outliers)),

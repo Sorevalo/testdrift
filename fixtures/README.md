@@ -1,6 +1,6 @@
 # Fixtures
 
-[`ai-bad-cases/`](ai-bad-cases/README.md) holds lint fixtures for the ESLint plugin; the rest of this page is about report fixtures.
+[`ai-bad-cases/`](ai-bad-cases/README.md) holds lint fixtures for the ESLint plugin. [`specs/`](specs) holds the two sample specs that the web app's Spec Scan (Lite) offers: `problematic.spec.ts` and `clean.spec.ts`. The ESLint plugin's fixture test lints both with `configs.strict`: the clean one must report nothing, and the problematic one must report every rule that the heuristic scan shows for it. Like `ai-bad-cases/`, the directory is excluded from the repository lint. The rest of this page is about report fixtures.
 
 `reports/` holds Playwright JSON reports used by the golden tests of the core and the CLI and, later, by the web app parity tests. Every file is a real run of [`examples/demo`](../examples/demo), sanitized by [`scripts/sanitize-fixture.mjs`](../scripts/sanitize-fixture.mjs): paths are rewritten under `/work/demo`, error messages are cut to their first line, and everything outside an allow-list (metadata, config file, stdout, attachments, stack traces) is dropped. Nothing is edited by hand.
 

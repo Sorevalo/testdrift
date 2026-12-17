@@ -1,10 +1,13 @@
 // Lints fixtures/ai-bad-cases with the shipped presets. Bad fixtures must
 // produce exactly the findings their `// lint-error:` markers name; good
-// fixtures must produce none. The repository's own lint excludes the
-// directory, which is asserted here as well (AGENTS.md §5).
+// fixtures must produce none. Also lints fixtures/specs, the sample specs of
+// the web app's Spec Scan, so the plugin backs what the heuristic scan shows.
+// The repository's own lint excludes both directories, which is asserted here
+// as well (AGENTS.md §5).
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scanSpecLite } from '@sorevalo/testdrift-core';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
@@ -36,8 +39,8 @@ function expectedFindings(text: string): string[] {
     .sort();
 }
 
-async function lint(eslint: ESLint, name: string): Promise<string[]> {
-  const [result] = await eslint.lintFiles([path.join(FIXTURE_DIR, name)]);
+async function lint(eslint: ESLint, name: string, directory = FIXTURE_DIR): Promise<string[]> {
+  const [result] = await eslint.lintFiles([path.join(directory, name)]);
   if (result === undefined) throw new Error(`ESLint returned no result for ${name}`);
   const fatal = result.messages.filter((message) => message.fatal === true);
   expect(fatal.map((message) => message.message)).toEqual([]);
@@ -113,4 +116,44 @@ describe(FIXTURE_DIR, () => {
     },
     TYPED_TIMEOUT_MS,
   );
+});
+
+const SPEC_SAMPLE_DIR = 'fixtures/specs';
+const SPEC_SAMPLES = ['clean.spec.ts', 'problematic.spec.ts'];
+
+function ruleIds(findings: readonly string[]): string[] {
+  return [...new Set(findings.map((finding) => finding.split(' ')[1] ?? ''))].sort();
+}
+
+describe(SPEC_SAMPLE_DIR, () => {
+  const readSample = (name: string): string => readFileSync(path.join(REPO_ROOT, SPEC_SAMPLE_DIR, name), 'utf8');
+
+  it('holds exactly the clean and the problematic sample', () => {
+    expect(readdirSync(path.join(REPO_ROOT, SPEC_SAMPLE_DIR)).sort()).toEqual(SPEC_SAMPLES);
+  });
+
+  it('is excluded from the repository lint', async () => {
+    const repositoryLinter = new ESLint({ cwd: REPO_ROOT });
+    for (const name of SPEC_SAMPLES) expect(await repositoryLinter.isPathIgnored(path.join(SPEC_SAMPLE_DIR, name))).toBe(true);
+  });
+
+  it('clean.spec.ts: configs.strict and the heuristic scan report nothing', async () => {
+    expect(await lint(strictLinter, 'clean.spec.ts', SPEC_SAMPLE_DIR)).toEqual([]);
+    expect(scanSpecLite(readSample('clean.spec.ts')).findings).toEqual([]);
+  });
+
+  it('problematic.spec.ts: configs.strict reports every rule the heuristic scan shows', async () => {
+    const scanned = ruleIds(scanSpecLite(readSample('problematic.spec.ts')).findings.map((finding) => `${String(finding.line)} ${finding.rule}`));
+    expect(scanned).toEqual([
+      'playwright/no-networkidle',
+      'playwright/no-wait-for-timeout',
+      'playwright/require-annotation-reason',
+      'testdrift/no-module-state',
+      'testdrift/no-sleep-bypass',
+      'testdrift/no-trivial-assertions',
+      'testdrift/serial-needs-reason',
+    ]);
+    const linted = ruleIds(await lint(strictLinter, 'problematic.spec.ts', SPEC_SAMPLE_DIR));
+    for (const rule of scanned) expect(linted).toContain(rule);
+  });
 });

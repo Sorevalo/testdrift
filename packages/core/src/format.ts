@@ -14,6 +14,16 @@ export function formatPercent(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
+/** Formats a signed change in milliseconds: `+2.3 s`, `-850 ms`. */
+export function formatSignedDuration(ms: number): string {
+  return ms < 0 ? `-${formatDuration(-ms)}` : `+${formatDuration(ms)}`;
+}
+
+/** Formats a signed change in percent with one decimal: `+804.5%`, `-12.0%`. */
+export function formatSignedPercent(pct: number): string {
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+}
+
 /** Formats a nullable duration, `n/a` for null. */
 export function formatOptionalDuration(ms: number | null): string {
   return ms === null ? 'n/a' : formatDuration(ms);
