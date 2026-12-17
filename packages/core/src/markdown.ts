@@ -1,6 +1,6 @@
 import type { RunComparison } from './compare.js';
 import type { Evaluation, TriggeredRule } from './evaluate.js';
-import { formatDuration, formatOptionalDuration, formatPercent } from './format.js';
+import { formatDuration, formatOptionalDuration, formatPercent, formatSignedDuration, formatSignedPercent } from './format.js';
 import type { RunMetrics, TestRef } from './metrics.js';
 
 export interface MarkdownInput {
@@ -68,10 +68,6 @@ function formatRuleValue(rule: TriggeredRule, value: number | boolean, role: 'ob
   }
 }
 
-function formatSigned(ms: number): string {
-  return ms < 0 ? `-${formatDuration(-ms)}` : `+${formatDuration(ms)}`;
-}
-
 function testList(tests: readonly TestRef[], moreTests: number): string[] {
   const lines = tests.map((test) => `- ${escapeMarkdown(test.label)}`);
   if (moreTests > 0) lines.push(`- …and ${String(moreTests)} more`);
@@ -113,7 +109,7 @@ function ruleSections(evaluation: Evaluation): string[] {
 function compareSection(comparison: RunComparison): string[] {
   const { p95 } = comparison;
   const change =
-    p95.deltaMs === null ? 'n/a' : `${formatSigned(p95.deltaMs)}${p95.deltaPct === null ? '' : ` (${p95.deltaPct >= 0 ? '+' : ''}${p95.deltaPct.toFixed(1)}%)`}`;
+    p95.deltaMs === null ? 'n/a' : `${formatSignedDuration(p95.deltaMs)}${p95.deltaPct === null ? '' : ` (${formatSignedPercent(p95.deltaPct)})`}`;
   const lines = [
     '',
     '### Compare with baseline',

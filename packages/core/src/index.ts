@@ -16,7 +16,7 @@ export {
   type TriggeredRule,
   type Verdict,
 } from './evaluate.js';
-export { formatDuration, formatPercent } from './format.js';
+export { formatDuration, formatPercent, formatSignedDuration, formatSignedPercent } from './format.js';
 export { JSON_FORMAT_VERSION, renderJson, toJsonReport, type JsonReport } from './json-output.js';
 export { MAX_LABEL_CHARS, MAX_MARKDOWN_CHARS, escapeMarkdown, renderMarkdown, type MarkdownInput } from './markdown.js';
 export {
