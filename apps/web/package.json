@@ -1,0 +1,17 @@
+{
+  "name": "testdrift-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser-only Playwright JSON report analyzer: the TestDrift core runs in a Web Worker and nothing leaves the page.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p src && tsc -p src/worker && tsc -p test",
+    "build": "tsc -p src && tsc -p src/worker && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@sorevalo/testdrift-core": "0.1.1"
+  }
+}

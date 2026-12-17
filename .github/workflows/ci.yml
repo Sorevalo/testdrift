@@ -59,6 +59,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The same command Cloudflare Pages runs (core first, then apps/web).
+      - name: Build the web app
+        run: npm run build:web
+
       - name: Check packages (publint, attw)
         run: npm run check-packages
 
