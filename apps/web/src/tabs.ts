@@ -18,7 +18,8 @@ export function nextTabIndex(key: string, current: number, count: number): numbe
   }
 }
 
-export function initTabs(tablist: HTMLElement): void {
+/** Wires a tab list; `onSelect` runs with the newly shown panel. */
+export function initTabs(tablist: HTMLElement, onSelect: (panel: HTMLElement) => void = () => undefined): void {
   const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
   const panelOf = (tab: HTMLButtonElement): HTMLElement => {
     const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
@@ -32,6 +33,7 @@ export function initTabs(tablist: HTMLElement): void {
       tab.tabIndex = on ? 0 : -1;
       panelOf(tab).hidden = !on;
     }
+    onSelect(panelOf(selected));
     if (focus) selected.focus();
   };
   tabs.forEach((tab, index) => {

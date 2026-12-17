@@ -40,7 +40,8 @@
       <section class="hero">
         <h1>Playwright report verdicts, computed in your browser</h1>
         <p>
-          Drop a Playwright JSON report and get a PASS / WARN / FAIL verdict with the exact rules that triggered it.<br />
+          Drop a Playwright JSON report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict with the exact
+          rules that triggered it.<br />
           Nothing is uploaded: this page cannot make network requests.
         </p>
       </section>
@@ -71,7 +72,73 @@
               <button type="button" data-sample="slow">Slow · WARN</button>
               <button type="button" data-sample="empty">Empty run · FAIL</button>
             </div>
-            <p class="muted-note">Judged with the built-in default policy.</p>
+          </div>
+
+          <div data-policy-slot>
+            <div id="policy-card" class="card">
+              <h2>
+                2. Policy
+                <span class="row-actions">
+                  <input id="file-policy" type="file" accept=".json,application/json" hidden aria-label="Policy JSON file" />
+                  <button type="button" class="btn-sm" id="import-policy" disabled>Import</button>
+                  <button type="button" class="btn-sm" id="export-policy" disabled>Export</button>
+                  <button type="button" class="btn-sm" id="reset-policy" disabled>Reset</button>
+                </span>
+              </h2>
+              <p id="policy-source" class="policy-source" aria-live="polite">Loading the built-in default policy…</p>
+              <div id="error-policy" class="error-banner" role="alert" hidden></div>
+              <fieldset class="field-group" disabled>
+                <legend>Fail when</legend>
+                <div class="field-row">
+                  <label for="pol-failed">Failed tests &gt;</label><input id="pol-failed" type="number" min="0" step="1" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-skip">Skips without reason &gt;</label><input id="pol-skip" type="number" min="0" step="1" />
+                </div>
+                <div class="field-row"><label for="pol-empty">Empty run (0 executed)</label><input id="pol-empty" type="checkbox" /></div>
+              </fieldset>
+              <fieldset class="field-group" disabled>
+                <legend>Warn when</legend>
+                <div class="field-row">
+                  <label for="pol-flaky">Flaky tests &gt;</label><input id="pol-flaky" type="number" min="0" step="1" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-retried">Retried share &gt; (%)</label><input id="pol-retried" type="number" min="0" max="100" step="0.5" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-p95">P95 latency &gt; (ms)</label><input id="pol-p95" type="number" min="0" step="500" />
+                </div>
+              </fieldset>
+              <fieldset class="field-group" disabled>
+                <legend>Compare: fail when</legend>
+                <div class="field-row">
+                  <label for="pol-new-failures">New failures &gt;</label><input id="pol-new-failures" type="number" min="0" step="1" />
+                </div>
+              </fieldset>
+              <fieldset class="field-group" disabled>
+                <legend>Compare: warn when</legend>
+                <div class="field-row">
+                  <label for="pol-new-flaky">New flaky tests &gt;</label><input id="pol-new-flaky" type="number" min="0" step="1" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-p95-growth-pct">P95 growth &gt; (%)</label><input id="pol-p95-growth-pct" type="number" min="0" step="1" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-p95-growth-ms">and P95 growth &gt; (ms)</label><input id="pol-p95-growth-ms" type="number" min="0" step="100" />
+                </div>
+              </fieldset>
+              <fieldset class="field-group" disabled>
+                <legend>Limits</legend>
+                <div class="field-row">
+                  <label for="pol-min-sample">Min. tests for P50/P95</label><input id="pol-min-sample" type="number" min="1" step="1" />
+                </div>
+                <div class="field-row">
+                  <label for="pol-max-bytes">Max report size (bytes)</label
+                  ><input id="pol-max-bytes" class="wide" type="number" min="1" step="1" />
+                </div>
+              </fieldset>
+              <p class="muted-note">Changes apply at once. Nothing is stored: export the policy to keep it.</p>
+            </div>
           </div>
         </div>
 
@@ -131,17 +198,104 @@
         </div>
       </section>
 
-      <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" class="stack" tabindex="0" hidden>
-        <div class="card">
-          <h2>Baseline vs PR</h2>
-          <p class="muted-note">Comparing a PR report with its baseline is not available in this version yet.</p>
+      <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" class="grid-main" tabindex="0" hidden>
+        <div class="stack">
+          <div class="card">
+            <h2>
+              1. Baseline and PR reports
+              <button type="button" class="btn-sm" id="load-compare-sample">Load sample pair</button>
+            </h2>
+            <div class="compare-grid">
+              <div id="drop-base" class="dropzone">
+                <strong>Baseline report (<code>main</code>)</strong>
+                <p id="base-label">Not loaded yet</p>
+                <input id="file-base" type="file" accept=".json,application/json" hidden aria-label="Baseline Playwright JSON report" />
+                <button type="button" id="pick-base">Choose baseline JSON</button>
+              </div>
+              <div id="drop-curr" class="dropzone">
+                <strong>PR report</strong>
+                <p id="curr-label">Not loaded yet</p>
+                <input id="file-curr" type="file" accept=".json,application/json" hidden aria-label="PR Playwright JSON report" />
+                <button type="button" id="pick-curr">Choose PR JSON</button>
+              </div>
+            </div>
+            <div id="error-compare" class="error-banner" role="alert" hidden></div>
+          </div>
+          <div data-policy-slot></div>
+        </div>
+
+        <div id="compare-area" class="stack" aria-busy="false">
+          <div id="compare-empty" class="card">
+            <h2>Compare a PR with its baseline</h2>
+            <p class="muted-note">
+              Choose both reports, or load the sample pair: the same suite twice, with two slow pages in the PR run. Tests are matched by spec id and
+              project.
+            </p>
+          </div>
+          <div id="compare-results" class="stack" hidden>
+            <p id="compare-source" class="source-label" aria-live="polite"></p>
+            <div id="compare-verdict" class="verdict">
+              <div>
+                <div id="compare-badge" class="verdict-badge">…</div>
+                <div id="compare-subtitle" class="verdict-sub"></div>
+                <div class="verdict-sub">The verdict is the worse of the PR's own checks and the comparison rules.</div>
+                <ul id="compare-reasons" class="verdict-reasons"></ul>
+              </div>
+              <button type="button" class="primary" id="copy-md-compare">Copy PR Markdown</button>
+            </div>
+
+            <div id="compare-kpis" class="kpi-grid"></div>
+
+            <div class="card">
+              <h2>Changed tests</h2>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Test</th>
+                      <th scope="col">Change</th>
+                      <th scope="col">Baseline</th>
+                      <th scope="col">PR</th>
+                      <th scope="col">Duration delta</th>
+                    </tr>
+                  </thead>
+                  <tbody id="compare-tbody"></tbody>
+                </table>
+              </div>
+              <p id="compare-note" class="muted-note"></p>
+            </div>
+
+            <div class="card">
+              <h2><span>PR summary (same Markdown as the CLI with <code>--baseline</code>)</span></h2>
+              <pre id="md-compare"></pre>
+            </div>
+          </div>
         </div>
       </section>
 
       <section id="panel-spec" role="tabpanel" aria-labelledby="tab-spec" class="stack" tabindex="0" hidden>
+        <div class="notice">
+          <strong>Heuristic preview.</strong> This line-based scan catches obvious patterns and misses constructs that span several lines.
+          <code>@sorevalo/eslint-plugin-testdrift</code> in your editor and CI is authoritative.
+        </div>
         <div class="card">
-          <h2>Spec Scan (Lite)</h2>
-          <p class="muted-note">The heuristic spec scan is not available in this version yet.</p>
+          <h2>
+            <span>Paste a <code>.spec.ts</code> file</span>
+            <span class="row-actions">
+              <button type="button" class="btn-sm" data-spec-sample="problematic">Load problematic spec</button>
+              <button type="button" class="btn-sm" data-spec-sample="clean">Load clean spec</button>
+            </span>
+          </h2>
+          <label for="spec-input" class="hint">Spec source</label>
+          <textarea id="spec-input" spellcheck="false" autocomplete="off"></textarea>
+          <div class="actions-row"><button type="button" class="primary" id="run-spec-scan">Scan spec</button></div>
+          <div id="error-spec" class="error-banner" role="alert" hidden></div>
+        </div>
+        <div id="spec-results" class="card" aria-busy="false">
+          <h2>Findings <span id="spec-summary" class="summary-note" aria-live="polite"></span></h2>
+          <div id="spec-findings">
+            <p class="muted-note">Paste a spec or load a sample, then choose Scan spec.</p>
+          </div>
         </div>
       </section>
     </main>
