@@ -1,12 +1,12 @@
 # TestDrift
 
-> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer follows. Every number in this README is measured by CI; nothing is projected.
+> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer is built and tested in this repository and goes live with its first Cloudflare Pages deployment. Every number in this README is measured; nothing is projected.
 
 **Playwright test-discipline linting and deterministic JSON report diagnostics, sharing one TypeScript core.**
 
 - **Author:** Milan Ivanović ([`@imilann`](https://github.com/imilann)) · Senior QA Engineer / QA Lead
 - **Contact:** `support@sorevalo.com` · **License:** MIT
-- **Web app:** `https://testdrift.sorevalo.com` *(not live yet)*
+- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com) *(not live yet)*
 
 ---
 
@@ -51,7 +51,7 @@ TestDrift addresses both:
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The CLI and the web app produce identical verdicts and Markdown for every report in `fixtures/reports/`; a parity test in real Chromium checks this.
+The CLI and the web app produce identical verdicts and Markdown for every report in `fixtures/reports/`; a parity test in real Chromium checks this. Design decisions: [one core and presets](docs/adr/0001-single-core-and-presets.md), [no WebAssembly and a strict CSP](docs/adr/0002-no-wasm-strict-csp.md), [deterministic output and SVG charts](docs/adr/0003-determinism-and-svg-charts.md).
 
 ---
 
@@ -104,6 +104,18 @@ node packages/cli/dist/cli.js check --report fixtures/reports/flaky.json --forma
 # prints the Markdown verdict and exits 1 (this sample is designed to FAIL)
 ```
 
+Run the web app from source:
+
+```bash
+npm run build:web
+```
+
+```bash
+npm run serve:web
+```
+
+`build:web` builds `apps/web/dist` and checks it with `scripts/verify-dist.mjs`; `serve:web` serves it at `http://127.0.0.1:47318` with the production headers from `apps/web/public/_headers`. The end-to-end tests need Chromium (`npx playwright install chromium`) and run with `npm run e2e`.
+
 Requires Node `22.18.x` for development. The published packages support Node `^22.13.0 || >=24` (the same range as ESLint 10).
 
 ---
@@ -142,10 +154,12 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
 - **Pin cutoff:** dev dependencies published on or before `2026-11-23` (UTC), enforced by `scripts/check-pins.mjs`; security exceptions are listed with advisory links in `scripts/pin-exceptions.json`.
 - **npm settings:** `save-exact`, `ignore-scripts`, `engine-strict`, `audit-level=high`; CI installs with `npm ci`.
 - **Releases:** `0.1.1` of all three packages is published on npm: [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core), [`@sorevalo/eslint-plugin-testdrift`](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift), and [`@sorevalo/testdrift`](https://www.npmjs.com/package/@sorevalo/testdrift). The first `0.1.0` of each package was a manual bootstrap publish, because a trusted publisher can only be configured for a package that already exists; it has no provenance attestation. `0.1.1` was published from GitHub Actions ([`release.yml`](.github/workflows/release.yml), run on `main`) with npm Trusted Publishing and carries an npm provenance attestation.
-- **Measured status** (CI on `main`, end of the CLI phase; updated at the end of each development phase):
-  - **Tests:** 620 Vitest tests in 26 files across the core, the ESLint plugin, the CLI, and the repository scripts.
-  - **Dogfooding:** the 25 demo tests are linted with `configs.strict` (0 findings), and the demo run is gated with `testdrift check --format github` (`PASS`).
-  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 27.4 kB, ESLint plugin 15.9 kB, CLI 12.8 kB.
+- **Measured status** (end of the web app phase, 4c; the same commands run in CI on every pull request; updated at the end of each development phase):
+  - **Tests:** 727 Vitest tests in 32 files across the core, the ESLint plugin, the CLI, the web app, and the repository scripts.
+  - **End-to-end:** 57 Playwright tests of the built web app in Chromium, served with the production headers: theme, security headers, no network connections from the page or its Worker, every bundled sample, policy import and export (a real download), drag and drop, "Copy PR Markdown", XSS payloads, a 20,000-test report, 390 px and 1440 px layouts, and an axe-core gate (no serious or critical violations, Night and Day).
+  - **Parity:** the web app and the CLI give the same verdict and byte-identical Markdown for all 7 report fixtures, 2 compare pairs, and a custom policy.
+  - **Dogfooding:** the 25 demo tests and the web app's e2e specs are linted with `configs.strict` (0 findings); the demo run and the e2e run are each gated with `testdrift check` (`PASS`).
+  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 27.6 kB, ESLint plugin 15.9 kB, CLI 12.8 kB.
   - **Consumer smoke:** the packed tarballs install and run on Node `22.13.0` and the latest Node 24 (CLI, ESM and CommonJS ESLint configs without `typescript-eslint`, then a TypeScript spec with `typescript-eslint`).
   - **`npm audit`:** 0 vulnerabilities.
-  - **Bundle sizes:** the web app is not built yet.
+  - **Bundle sizes** (web app, checked by `scripts/verify-dist.mjs`): `index.html` 15.9 kB; JavaScript 30.7 kB gzip in total (page 7.0 kB, Worker with the core and the six sample reports 23.2 kB); CSS 3.2 kB gzip. Budgets: 30 kB, 45 kB, and 12 kB.
