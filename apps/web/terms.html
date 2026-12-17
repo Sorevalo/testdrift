@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terms · TestDrift</title>
+    <meta name="description" content="The terms that apply to TestDrift, the browser-based Playwright report analyzer." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/page.ts"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <span class="brand-title">TestDrift</span>
+          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
+        </a>
+        <div class="header-actions">
+          <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="true" aria-label="Night theme">
+            <span class="theme-switch-knob" aria-hidden="true">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" focusable="false">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <article class="doc">
+        <h1>Terms</h1>
+        <p class="doc-meta">Last updated: December 17, 2026</p>
+
+        <h2>1. Operator</h2>
+        <p>
+          TestDrift (testdrift.sorevalo.com) is published and operated by Milan Ivanović, a natural person, with a seat in Niš, Republic of Serbia.
+          Contact: <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>.
+        </p>
+        <p>
+          Milan Ivanović is not registered as a company or other legal entity for the operation of TestDrift. These operator details are published in
+          line with Article 6 of the Serbian Law on Electronic Commerce and Article 23 of the Serbian Law on Personal Data Protection.
+        </p>
+
+        <h2>2. The service</h2>
+        <p>
+          TestDrift is a browser-based analyzer for Playwright JSON reports. It computes a PASS / WARN / FAIL verdict from a report and a policy,
+          compares a PR run with its baseline, and gives a heuristic preview of test-discipline issues in a spec file. All of this runs in your browser:
+          the files you open are not uploaded. The <a href="/privacy">Privacy</a> page explains how.
+        </p>
+
+        <h2>3. Open source</h2>
+        <p>
+          The source code of TestDrift, including the command-line tool and the ESLint plugin published on npm, is available under the MIT License at
+          <a href="https://github.com/Sorevalo/testdrift">github.com/Sorevalo/testdrift</a>. That license governs your use of the code; these terms
+          govern your use of this website.
+        </p>
+
+        <h2>4. Your files</h2>
+        <p>
+          You keep all rights to the reports, policies, and specs you open in TestDrift. They are processed only on your device and are never sent to
+          us. Open only files you are allowed to use.
+        </p>
+
+        <h2>5. Acceptable use</h2>
+        <p>
+          You may use this website for lawful purposes. You must not attempt to disrupt it, gain unauthorized access, introduce malicious code, scrape
+          it at a volume that degrades service, or use it in a way that violates applicable law.
+        </p>
+
+        <h2>6. Results and liability</h2>
+        <p>
+          Verdicts, metrics, comparisons, and scan findings are computed automatically from the files and the policy you provide. They support your
+          own review of a test run; they do not replace it. Spec Scan (Lite) is a heuristic preview, and the ESLint plugin is authoritative.
+        </p>
+        <p>
+          TestDrift is provided as is, without warranty of any kind. To the extent permitted by law, Milan Ivanović is not liable for indirect or
+          consequential loss arising from the use of this website or its results. Nothing in these terms excludes or limits liability that cannot be
+          excluded or limited under the law of the Republic of Serbia.
+        </p>
+
+        <h2>7. Trademarks</h2>
+        <p>
+          Playwright is a trademark of Microsoft Corporation. TestDrift is an independent open-source project and is not affiliated with or endorsed
+          by Microsoft.
+        </p>
+
+        <h2>8. Governing law and jurisdiction</h2>
+        <p>
+          These terms are governed by the laws of the Republic of Serbia. The courts in Niš, Republic of Serbia have jurisdiction over any dispute
+          arising from these terms, unless mandatory law provides otherwise.
+        </p>
+
+        <h2>9. Changes</h2>
+        <p>We may update these terms when TestDrift or applicable law changes. The current version is always published on this page.</p>
+
+        <h2>10. Contact</h2>
+        <p>Questions about these terms: <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p class="legal">
+          © 2026 TestDrift · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>
+        </p>
+        <a class="hub-link" href="https://sorevalo.com">A Sorevalo app</a>
+      </div>
+    </footer>
+  </body>
+</html>
