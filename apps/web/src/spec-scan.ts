@@ -2,6 +2,7 @@
 // pasted source. The results are a heuristic preview; the page says so and
 // names the ESLint plugin as authoritative.
 import type { SpecScanResult } from '@sorevalo/testdrift-core';
+import { busyIndicator } from './busy.js';
 import type { Send } from './client.js';
 import { byId, el } from './dom.js';
 import type { WorkerResponse } from './protocol.js';
@@ -34,7 +35,11 @@ function findingNodes(result: SpecScanResult): HTMLElement[] {
 export class SpecScan {
   readonly #send: Send;
   readonly #input = byId('spec-input', HTMLTextAreaElement);
-  readonly #results = byId('spec-results', HTMLElement);
+  readonly #busy = busyIndicator({
+    host: byId('spec-host', HTMLElement),
+    region: byId('spec-results', HTMLElement),
+    status: byId('busy-spec', HTMLElement),
+  });
   readonly #summary = byId('spec-summary', HTMLElement);
   readonly #findings = byId('spec-findings', HTMLElement);
   readonly #errorBox = byId('error-spec', HTMLElement);
@@ -56,12 +61,12 @@ export class SpecScan {
 
   scan(): void {
     const source = this.#input.value;
-    this.#results.setAttribute('aria-busy', 'true');
+    this.#busy.start();
     this.#send((requestId) => ({ type: 'scan-spec', requestId, source }));
   }
 
   handle(response: WorkerResponse): void {
-    this.#results.setAttribute('aria-busy', 'false');
+    this.#busy.stop();
     if (response.type === 'error') {
       renderError(this.#errorBox, response.error, 'Could not scan this spec.');
       return;

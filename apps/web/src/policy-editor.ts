@@ -4,6 +4,7 @@
 // Only a valid policy is applied; nothing is stored, so a reload returns to
 // the default.
 import type { Policy } from '@sorevalo/testdrift-core';
+import { busyIndicator } from './busy.js';
 import type { Send } from './client.js';
 import { byId } from './dom.js';
 import { downloadText, wireFilePicker } from './files.js';
@@ -24,6 +25,12 @@ export class PolicyEditor {
   readonly #buttons = ['import-policy', 'export-policy', 'reset-policy'].map((id) => byId(id, HTMLButtonElement));
   readonly #source = byId('policy-source', HTMLElement);
   readonly #errorBox = byId('error-policy', HTMLElement);
+  /** Shown while an imported file is read and checked; edits are tiny and never show it. */
+  readonly #busy = busyIndicator({
+    host: byId('policy-host', HTMLElement),
+    region: byId('policy-fields', HTMLElement),
+    status: byId('busy-policy', HTMLElement),
+  });
   readonly #values = new Map<string, FieldValue>();
   #action: Action = { kind: 'init' };
   /** The applied policy as JSON; null until the default arrived (analyses then use the default). */
@@ -61,6 +68,7 @@ export class PolicyEditor {
 
   handle(response: WorkerResponse): void {
     const action = this.#action;
+    this.#busy.stop();
     if (response.type === 'error') {
       this.#showError(action, response.error);
       return;
@@ -78,6 +86,8 @@ export class PolicyEditor {
 
   #request(action: Action, input: PolicyInput): void {
     this.#action = action;
+    if (action.kind === 'import') this.#busy.start();
+    else this.#busy.stop();
     this.#send((requestId) => ({ type: 'policy', requestId, input }));
   }
 

@@ -1,6 +1,7 @@
 // The Single run tab: one report (a bundled sample or a chosen file) judged
 // with the editor's policy. Holds no analysis logic: the Worker answers with a
 // ready-to-render view.
+import { busyIndicator } from './busy.js';
 import type { Send } from './client.js';
 import { wireCopyButton } from './copy.js';
 import { isDiagnosticsFilter, type DiagnosticsFilter } from './diagnostics.js';
@@ -26,7 +27,11 @@ export class SingleRun {
   readonly #send: Send;
   readonly #policyText: () => string | null;
   readonly #elements: SingleRunElements;
-  readonly #results = byId('single-results', HTMLElement);
+  readonly #busy = busyIndicator({
+    host: byId('single-host', HTMLElement),
+    region: byId('single-results', HTMLElement),
+    status: byId('busy-single', HTMLElement),
+  });
   readonly #sourceLabel = byId('source-label', HTMLElement);
   readonly #errorBox = byId('error-single', HTMLElement);
   readonly #filterButtons = [...byId('table-filters', HTMLElement).querySelectorAll<HTMLButtonElement>('button[data-filter]')];
@@ -77,7 +82,7 @@ export class SingleRun {
 
   analyze(report: ReportInput): void {
     this.#pending = report;
-    this.#results.setAttribute('aria-busy', 'true');
+    this.#busy.start();
     const policyText = this.#policyText();
     this.#send((requestId) => ({ type: 'analyze', requestId, report, policyText }));
   }
@@ -91,7 +96,7 @@ export class SingleRun {
   handle(response: WorkerResponse): void {
     const requested = this.#pending;
     this.#pending = null;
-    this.#results.setAttribute('aria-busy', 'false');
+    this.#busy.stop();
     if (response.type === 'error') {
       renderError(this.#errorBox, response.error);
       return;

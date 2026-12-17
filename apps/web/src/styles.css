@@ -785,10 +785,93 @@ textarea {
     padding: 0 16px;
   }
 }
+/*
+ * "Analyzing…" indicator (src/busy.ts). The host gets .is-busy only when the
+ * Worker takes longer than ~150 ms: the previous result stays visible but
+ * dimmed, and a small status chip floats over it. The chip sits in a
+ * zero-height sticky row, so it never moves the layout and stays in view
+ * below the sticky header while the results scroll. Nothing blocks input.
+ */
+.busy-host {
+  position: relative;
+  min-width: 0;
+}
+.busy-anchor {
+  position: sticky;
+  top: 76px;
+  z-index: 5;
+  height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+}
+.busy-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+.busy-host.is-busy .busy-indicator {
+  opacity: 1;
+  transform: none;
+}
+.busy-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+}
+.busy-host.is-busy .busy-spinner {
+  animation: busy-spin 0.8s linear infinite;
+}
+.busy-region {
+  transition: filter 160ms ease-out;
+}
+.busy-host.is-busy > .busy-region {
+  filter: grayscale(1);
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes busy-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   .theme-switch-knob {
     transition: none !important;
+  }
+  /* No rotation: a full static ring that pulses gently. */
+  .busy-spinner {
+    border-color: var(--accent);
+  }
+  .busy-host.is-busy .busy-spinner {
+    animation: busy-pulse 1.2s ease-in-out infinite alternate;
   }
   button:active {
     transform: none;

@@ -1,6 +1,7 @@
 // The Compare tab: a baseline report and a PR report, judged together with
 // the editor's policy (the PR's own checks plus the compare section). The
 // Worker runs core's compareRuns through the shared pipeline.
+import { busyIndicator } from './busy.js';
 import type { Send } from './client.js';
 import { wireCopyButton } from './copy.js';
 import { MAX_TABLE_ROWS } from './diagnostics.js';
@@ -53,7 +54,11 @@ export class CompareRuns {
     verdictSubtitle: byId('compare-subtitle', HTMLElement),
     verdictReasons: byId('compare-reasons', HTMLElement),
   };
-  readonly #area = byId('compare-area', HTMLElement);
+  readonly #busy = busyIndicator({
+    host: byId('compare-host', HTMLElement),
+    region: byId('compare-area', HTMLElement),
+    status: byId('busy-compare', HTMLElement),
+  });
   readonly #empty = byId('compare-empty', HTMLElement);
   readonly #results = byId('compare-results', HTMLElement);
   readonly #sourceLabel = byId('compare-source', HTMLElement);
@@ -95,7 +100,7 @@ export class CompareRuns {
   handle(response: WorkerResponse): void {
     const requested = this.#pending;
     this.#pending = null;
-    this.#area.setAttribute('aria-busy', 'false');
+    this.#busy.stop();
     if (response.type === 'error') {
       renderError(this.#errorBox, response.error);
       return;
@@ -117,7 +122,7 @@ export class CompareRuns {
 
   #compare(pair: Pair): void {
     this.#pending = pair;
-    this.#area.setAttribute('aria-busy', 'true');
+    this.#busy.start();
     const policyText = this.#policyText();
     this.#send((requestId) => ({ type: 'compare', requestId, baseline: pair.baseline, current: pair.current, policyText }));
   }
