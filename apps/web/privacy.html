@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · TestDrift</title>
+    <meta name="description" content="How TestDrift handles data: reports are analyzed in your browser and never uploaded." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/page.ts"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <span class="brand-title">TestDrift</span>
+          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
+        </a>
+        <div class="header-actions">
+          <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="true" aria-label="Night theme">
+            <span class="theme-switch-knob" aria-hidden="true">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" focusable="false">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <article class="doc">
+        <h1>Privacy</h1>
+        <p class="doc-meta">Last updated: December 17, 2026</p>
+
+        <h2>1. Controller</h2>
+        <p>
+          Milan Ivanović, Niš, Republic of Serbia, is the controller of personal data processed through TestDrift (testdrift.sorevalo.com). Contact:
+          <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>. These details are provided in line with Article 23 of the Serbian Law on
+          Personal Data Protection.
+        </p>
+
+        <h2>2. Your reports never leave your browser</h2>
+        <p>
+          TestDrift reads the reports, policies, and specs you open and analyzes them in your browser, on your device. The page cannot make network
+          requests: the security policy (Content-Security-Policy) that this website sends with every page forbids it to open any network connection
+          and lets it load only this website's own files. Your files and results are therefore never uploaded, and we never receive them.
+        </p>
+        <p>
+          We collect no data through the analyzer. TestDrift has no accounts, sets no cookies of its own, uses no analytics or advertising trackers,
+          and stores nothing in your browser. The theme, the policy you edit, and the files you open are gone when you reload or close the page; export
+          the policy if you want to keep it.
+        </p>
+
+        <h2>3. Technical request data</h2>
+        <p>
+          When you visit this website, our hosting provider Cloudflare processes the technical data needed to deliver the pages and protect the
+          service. This may include your IP address, user agent, requested URL, and timestamp. It never includes the files you open in TestDrift. The
+          infrastructure provider may set strictly necessary security cookies in some circumstances.
+        </p>
+
+        <h2>4. Email</h2>
+        <p>
+          If you write to <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>, our mail provider Zoho Mail processes your email address,
+          message, and any attachments so we can reply and handle your request.
+        </p>
+
+        <h2>5. Purposes and legal bases</h2>
+        <p>
+          We process technical data to operate and secure this website, based on our legitimate interest in keeping the site available and protected.
+          We process email so we can answer you, based on your request and our legitimate interest in responding.
+        </p>
+
+        <h2>6. Retention</h2>
+        <p>
+          Technical logs are kept only as long as needed for security and operations. Email correspondence is retained for 12 months after the last
+          message in a thread, unless a longer period is required by law.
+        </p>
+
+        <h2>7. Recipients and transfers</h2>
+        <p>
+          We use Cloudflare for hosting and Zoho Mail for email. These providers process data on our behalf. Cloudflare relies on its Data Processing
+          Addendum, Standard Contractual Clauses and the EU-U.S. Data Privacy Framework safeguards. Zoho Mail processes data in its EU data centre
+          (zoho.eu) under its EU processing terms and the EU Standard Contractual Clauses, which provide safeguards under Article 46 of the GDPR and
+          the corresponding provisions of the Serbian Law on Personal Data Protection. We do not sell personal data.
+        </p>
+
+        <h2>8. Your rights and supervisory authority</h2>
+        <p>
+          You may ask to access, correct, or delete personal data we hold about you, or object to processing. Send requests to
+          <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>. You also have the right to complain to the Commissioner for Information of
+          Public Importance and Personal Data Protection (Poverenik za informacije od javnog značaja i zaštitu podataka o ličnosti), Republic of
+          Serbia.
+        </p>
+
+        <h2>9. Changes</h2>
+        <p>We may update this policy when TestDrift or applicable law changes. The current version is always published on this page.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p class="legal">
+          © 2026 TestDrift · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>
+        </p>
+        <a class="hub-link" href="https://sorevalo.com">A Sorevalo app</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -17,6 +17,8 @@
   --accent: #ff6a47;
   --accent-ink: #0d1020;
   --accent-soft: rgba(255, 106, 71, 0.14);
+  /* Accent as text on --accent-soft (selected tab, active filter). */
+  --accent-text: #ff6a47;
   --primary-bg: var(--accent);
   --primary-fg: var(--accent-ink);
   --pass-bg: rgba(22, 163, 74, 0.16);
@@ -47,6 +49,8 @@
   --accent: #e84826;
   --accent-ink: #ffffff;
   --accent-soft: rgba(232, 72, 38, 0.12);
+  /* Darker than --accent so text on --accent-soft keeps a 4.5:1 contrast. */
+  --accent-text: #b8321a;
   --primary-bg: var(--ink);
   --primary-fg: var(--surface);
   --pass-bg: #ecfdf3;
@@ -191,7 +195,7 @@ button.btn-sm {
 button.is-active,
 [role='tab'][aria-selected='true'] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -696,37 +700,84 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* Footer */
+/* Footer: one line as on the Sorevalo hub, plus a quiet link to the hub. */
 .site-footer {
   border-top: 1px solid var(--border);
   padding: 18px 0;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--muted);
 }
 .footer-inner {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 6px 16px;
 }
-.footer-links {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
+.site-footer p {
+  margin: 0;
 }
-.footer-links a {
+.site-footer .legal {
+  white-space: nowrap;
+}
+.site-footer a {
+  color: var(--ink);
+}
+.site-footer a.hub-link {
   color: var(--muted);
   text-decoration: none;
+  white-space: nowrap;
 }
-.footer-links a:hover {
+.site-footer a.hub-link:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+/* Static pages: Terms, Privacy, 404 */
+.doc {
+  max-width: 760px;
+}
+.doc h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.doc h2 {
+  margin: 28px 0 8px;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.doc p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.doc p strong {
+  color: var(--ink);
+}
+.doc a {
+  color: var(--ink);
+}
+.doc .doc-meta {
+  font-size: 0.86rem;
+  margin-bottom: 22px;
 }
 
 @media (max-width: 960px) {
   .grid-main {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .site-footer {
+    font-size: 0.75rem;
+  }
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .site-footer .legal {
+    white-space: normal;
   }
 }
 @media (max-width: 560px) {

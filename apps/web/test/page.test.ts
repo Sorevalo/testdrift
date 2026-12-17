@@ -1,5 +1,6 @@
 // Main-thread logic that needs no DOM (filters, tab keys, message guards,
-// request tracking, policy fields) and static checks of the page markup.
+// request tracking, policy fields) and static checks of the page markup,
+// including the static pages (Terms, Privacy, 404).
 import { readFileSync } from 'node:fs';
 import { DEFAULT_POLICY, parsePolicy, type Policy } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
@@ -236,8 +237,68 @@ describe('index.html', () => {
     expect(html).not.toMatch(/\b(price|pricing|free|cost|euro|eur|usd|rsd)\b|€|\$/i);
   });
 
-  it('links nothing but the support address in the footer until the legal pages exist', () => {
+  it('has the one-line footer with the legal links and a link to the Sorevalo hub', () => {
     const footer = /<footer[\s\S]*<\/footer>/.exec(html)?.[0] ?? '';
-    expect([...footer.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(['mailto:support@sorevalo.com']);
+    expect([...footer.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
+      '/terms',
+      '/privacy',
+      'mailto:support@sorevalo.com',
+      'https://sorevalo.com',
+    ]);
+    const legal = /<p class="legal">([\s\S]*?)<\/p>/.exec(footer)?.[1] ?? '';
+    expect(legal.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).toBe('© 2026 TestDrift · Terms · Privacy · support@sorevalo.com');
+    expect(footer).toContain('<a class="hub-link" href="https://sorevalo.com">A Sorevalo app</a>');
+    expect(footer).not.toMatch(/<button/);
+  });
+});
+
+describe('static pages', () => {
+  const read = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  const index = read('index.html');
+  const block = (html: string, tag: 'header' | 'footer'): string => new RegExp(`<${tag} class="site-${tag}">[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
+  const pages = { terms: read('terms.html'), privacy: read('privacy.html'), notFound: read('404.html') };
+
+  it('share the header and footer of the analyzer, byte for byte', () => {
+    expect(block(index, 'header')).not.toBe('');
+    expect(block(index, 'footer')).not.toBe('');
+    for (const html of Object.values(pages)) {
+      expect(block(html, 'header')).toBe(block(index, 'header'));
+      expect(block(html, 'footer')).toBe(block(index, 'footer'));
+    }
+  });
+
+  it('open in Night and load only the stylesheet and the small page script', () => {
+    for (const html of Object.values(pages)) {
+      expect(html).toMatch(/<html lang="en" data-theme="dark">/);
+      expect([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0])).toEqual(['<script type="module" src="/src/page.ts">']);
+      expect(html).toContain('<link rel="stylesheet" href="/src/styles.css" />');
+      expect(html).not.toMatch(/<style\b|\sstyle=/i);
+    }
+  });
+
+  it('name the operator, city, country, and contact, with no placeholder', () => {
+    for (const html of [pages.terms, pages.privacy]) {
+      expect(html).toContain('Milan Ivanović');
+      expect(html).toContain('Niš, Republic of Serbia');
+      expect(html).toContain('<a href="mailto:support@sorevalo.com">support@sorevalo.com</a>');
+      expect(html).not.toContain('[FILL IN');
+    }
+  });
+
+  it('say in plain words that reports never leave the browser and no data is collected', () => {
+    const privacy = pages.privacy.replace(/\s+/g, ' ');
+    expect(privacy).toContain('The page cannot make network requests');
+    expect(privacy).toContain('Your files and results are therefore never uploaded, and we never receive them.');
+    expect(privacy).toContain('We collect no data through the analyzer.');
+    expect(privacy).not.toMatch(/connect-src/);
+  });
+
+  it('keep the 404 page out of search results and link back to the analyzer', () => {
+    expect(pages.notFound).toContain('<meta name="robots" content="noindex" />');
+    expect(pages.notFound).toContain('<a href="/">Back to the analyzer</a>');
+  });
+
+  it('have no price wording', () => {
+    for (const html of Object.values(pages)) expect(html).not.toMatch(/\b(price|pricing|free|cost|euro|eur|usd|rsd)\b|€|\$/i);
   });
 });
