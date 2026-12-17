@@ -1,6 +1,6 @@
 # TestDrift
 
-> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are implemented and tested in CI but not yet published to npm; the browser analyzer follows. Every number in this README is measured by CI; nothing is projected.
+> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer follows. Every number in this README is measured by CI; nothing is projected.
 
 **Playwright test-discipline linting and deterministic JSON report diagnostics, sharing one TypeScript core.**
 
@@ -63,7 +63,37 @@ The CLI and the web app produce identical verdicts and Markdown for every report
 
 ---
 
-## Quickstart (from source)
+## Quickstart
+
+### From npm (no clone)
+
+Judge a Playwright JSON report with the CLI:
+
+```bash
+PLAYWRIGHT_JSON_OUTPUT_NAME=report.json npx playwright test --reporter=json
+npx @sorevalo/testdrift check --report report.json
+```
+
+`npx @sorevalo/testdrift check --report <file>` prints the Markdown verdict and exits `0`, `1`, or `2`. Options, formats, policy files, and a GitHub Actions example are in the [CLI README](packages/cli/README.md).
+
+Lint Playwright specs with the ESLint plugin:
+
+```bash
+npm install --save-dev eslint @sorevalo/eslint-plugin-testdrift
+# for TypeScript specs:
+npm install --save-dev typescript-eslint
+```
+
+```js
+// eslint.config.mjs
+import testdrift from '@sorevalo/eslint-plugin-testdrift';
+
+export default [{ ...testdrift.configs.recommended, files: ['tests/**/*.js'] }];
+```
+
+TypeScript specs, the `strict` and `typed` presets, and CommonJS configs are covered in the [ESLint plugin README](packages/eslint-plugin/README.md).
+
+### From source
 
 ```bash
 git clone https://github.com/Sorevalo/testdrift.git
@@ -74,7 +104,7 @@ node packages/cli/dist/cli.js check --report fixtures/reports/flaky.json --forma
 # prints the Markdown verdict and exits 1 (this sample is designed to FAIL)
 ```
 
-Requires Node `22.18.x` for development. The published packages support Node `^22.13.0 || >=24` (the same range as ESLint 10). npm usage (`npx @sorevalo/testdrift check ...`) is documented here once `0.1.x` is published.
+Requires Node `22.18.x` for development. The published packages support Node `^22.13.0 || >=24` (the same range as ESLint 10).
 
 ---
 
@@ -111,7 +141,7 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
 
 - **Pin cutoff:** dev dependencies published on or before `2026-11-23` (UTC), enforced by `scripts/check-pins.mjs`; security exceptions are listed with advisory links in `scripts/pin-exceptions.json`.
 - **npm settings:** `save-exact`, `ignore-scripts`, `engine-strict`, `audit-level=high`; CI installs with `npm ci`.
-- **Releases (planned, not yet published):** npm releases will come from GitHub Actions with npm Trusted Publishing and provenance, starting with `0.1.1`. The first `0.1.0` of each package will be a manual bootstrap publish, because a trusted publisher can only be configured for a package that already exists.
+- **Releases:** `0.1.1` of all three packages is published on npm: [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core), [`@sorevalo/eslint-plugin-testdrift`](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift), and [`@sorevalo/testdrift`](https://www.npmjs.com/package/@sorevalo/testdrift). The first `0.1.0` of each package was a manual bootstrap publish, because a trusted publisher can only be configured for a package that already exists; it has no provenance attestation. `0.1.1` was published from GitHub Actions ([`release.yml`](.github/workflows/release.yml), run on `main`) with npm Trusted Publishing and carries an npm provenance attestation.
 - **Measured status** (CI on `main`, end of the CLI phase; updated at the end of each development phase):
   - **Tests:** 620 Vitest tests in 26 files across the core, the ESLint plugin, the CLI, and the repository scripts.
   - **Dogfooding:** the 25 demo tests are linted with `configs.strict` (0 findings), and the demo run is gated with `testdrift check --format github` (`PASS`).

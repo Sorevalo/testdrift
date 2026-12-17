@@ -2,7 +2,7 @@
 
 Command-line interface of [TestDrift](https://github.com/Sorevalo/testdrift): evaluates a Playwright `--reporter=json` report, optionally against a baseline report, under a versioned policy, and prints an explainable `PASS` / `WARN` / `FAIL` verdict as Markdown, JSON, or GitHub Actions annotations with a step summary.
 
-> **Status:** `0.x`, not yet published to npm. The instructions below apply once `0.1.0` is released; until then, run it from a clone (`node packages/cli/dist/cli.js` after `npm ci && npm run build`).
+> **Status:** `0.x`, published on npm since `0.1.0`; releases from `0.1.1` on are published from GitHub Actions with npm provenance. The options, the JSON output, and the policy schema may still change before `1.0.0`.
 
 ## Requirements
 
