@@ -1,6 +1,6 @@
 # TestDrift
 
-> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI are published on npm (`0.1.1`); the browser analyzer runs at [testdrift.sorevalo.com](https://testdrift.sorevalo.com) on Cloudflare Pages. Every number in this README is measured; nothing is projected.
+> **Status:** `v0.1` in active development. The core, the ESLint plugin, and the CLI (`testdrift`) are published on npm (`0.1.1`); the browser analyzer runs at [testdrift.sorevalo.com](https://testdrift.sorevalo.com) on Cloudflare Pages. Every number in this README is measured; nothing is projected.
 
 **Playwright test-discipline linting and deterministic JSON report diagnostics, sharing one TypeScript core.**
 
@@ -20,7 +20,7 @@ Test suites rarely break overnight; they drift:
 TestDrift addresses both:
 
 1. **`@sorevalo/eslint-plugin-testdrift`:** flat-config presets (`recommended`, `strict`, `typed`) built on top of `eslint-plugin-playwright`, plus 4 rules for patterns it does not cover.
-2. **`@sorevalo/testdrift` (CLI):** evaluates a Playwright `--reporter=json` report, optionally against a baseline report, using a versioned `testdrift.policy.json`. It prints Markdown, JSON, or a GitHub Step Summary and exits with:
+2. **`testdrift` (CLI):** evaluates a Playwright `--reporter=json` report, optionally against a baseline report, using a versioned `testdrift.policy.json`. It prints Markdown, JSON, or a GitHub Step Summary and exits with:
    - `0`: `PASS` (or `WARN` without `--strict`)
    - `1`: `FAIL` (or `WARN` with `--strict`)
    - `2`: usage, file, policy, or parse error
@@ -40,7 +40,7 @@ TestDrift addresses both:
               ┌────────────────┴────────────────┐
               ▼                                 ▼
 ┌───────────────────────────┐     ┌────────────────────────────┐
-│  @sorevalo/testdrift CLI  │     │  TestDrift Web             │
+│  testdrift CLI            │     │  TestDrift Web             │
 │  testdrift check          │     │  Web Worker + strict CSP   │
 │  exit 0 / 1 / 2           │     │  no network access         │
 └───────────────────────────┘     └────────────────────────────┘
@@ -70,11 +70,14 @@ The CLI and the web app produce identical verdicts and Markdown for every report
 Judge a Playwright JSON report with the CLI:
 
 ```bash
+npm i -D testdrift
 PLAYWRIGHT_JSON_OUTPUT_NAME=report.json npx playwright test --reporter=json
-npx @sorevalo/testdrift check --report report.json
+npx testdrift check --report report.json
 ```
 
-`npx @sorevalo/testdrift check --report <file>` prints the Markdown verdict and exits `0`, `1`, or `2`. Options, formats, policy files, and a GitHub Actions example are in the [CLI README](packages/cli/README.md).
+`npx testdrift check --report <file>` prints the Markdown verdict and exits `0`, `1`, or `2`. Options, formats, policy files, and a GitHub Actions example are in the [CLI README](packages/cli/README.md).
+
+> `@sorevalo/testdrift` is the CLI's old, deprecated package name; install `testdrift` instead. The command is `testdrift` under both names.
 
 Lint Playwright specs with the ESLint plugin:
 
@@ -153,7 +156,10 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
 
 - **Pin cutoff:** dev dependencies published on or before `2026-11-23` (UTC), enforced by `scripts/check-pins.mjs`; security exceptions are listed with advisory links in `scripts/pin-exceptions.json`.
 - **npm settings:** `save-exact`, `ignore-scripts`, `engine-strict`, `audit-level=high`; CI installs with `npm ci`.
-- **Releases:** `0.1.1` of all three packages is published on npm: [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core), [`@sorevalo/eslint-plugin-testdrift`](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift), and [`@sorevalo/testdrift`](https://www.npmjs.com/package/@sorevalo/testdrift). The first `0.1.0` of each package was a manual bootstrap publish, because a trusted publisher can only be configured for a package that already exists; it has no provenance attestation. `0.1.1` was published from GitHub Actions ([`release.yml`](.github/workflows/release.yml), run on `main`) with npm Trusted Publishing and carries an npm provenance attestation.
+- **Releases:** `0.1.1` of all three packages is published on npm: [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core), [`@sorevalo/eslint-plugin-testdrift`](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift), and the CLI [`testdrift`](https://www.npmjs.com/package/testdrift). A trusted publisher can only be configured for a package that already exists, so the first version of each package is a manual bootstrap publish without a provenance attestation:
+  - **Core and ESLint plugin:** `0.1.0` was the manual bootstrap; `0.1.1` was published from GitHub Actions ([`release.yml`](.github/workflows/release.yml), run on `main`) with npm Trusted Publishing and carries an npm provenance attestation.
+  - **CLI:** published as `@sorevalo/testdrift` up to `0.1.1` (`0.1.1` with provenance), then renamed to the unscoped `testdrift`; that old name is deprecated. **`testdrift@0.1.1` is a manual bootstrap publish without provenance**: the same CLI code under the new name. Provenance for `testdrift` starts with the next version.
+  - Every release after `0.1.1` publishes all three packages from `release.yml` with provenance.
 - **Measured status** (end of the web app phase, 4c; the same commands run in CI on every pull request; updated at the end of each development phase):
   - **Tests:** 727 Vitest tests in 32 files across the core, the ESLint plugin, the CLI, the web app, and the repository scripts.
   - **End-to-end:** 57 Playwright tests of the built web app in Chromium, served with the production headers: theme, security headers, no network connections from the page or its Worker, every bundled sample, policy import and export (a real download), drag and drop, "Copy PR Markdown", XSS payloads, a 20,000-test report, 390 px and 1440 px layouts, and an axe-core gate (no serious or critical violations, Night and Day).

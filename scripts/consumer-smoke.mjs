@@ -27,7 +27,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFil
 import os from 'node:os';
 import path from 'node:path';
 import { CUTOFF_EXCLUSIVE } from './check-pins.mjs';
-import { PUBLISHED_WORKSPACES, REPO_ROOT, isMainModule, loadPackages } from './lib/workspace.mjs';
+import { PUBLISHED_NAMES, PUBLISHED_WORKSPACES, REPO_ROOT, isMainModule, loadPackages, tarballFileName } from './lib/workspace.mjs';
 
 /** Rule ids the `.js` bad spec must produce, and nothing else. */
 export const EXPECTED_JS_RULES = Object.freeze([
@@ -183,7 +183,7 @@ async function main() {
   const tarballs = PUBLISHED_WORKSPACES.map((workspace) => {
     const json = workspaces.find((entry) => entry.dir === workspace)?.json;
     if (typeof json?.name !== 'string' || typeof json.version !== 'string') throw new Error(`${workspace}/package.json has no name or version`);
-    const file = path.join(tarballDir, `${json.name.replace(/^@/, '').replace('/', '-')}-${json.version}.tgz`);
+    const file = path.join(tarballDir, tarballFileName(json.name, json.version));
     if (!existsSync(file)) throw new Error(`${file} is missing; pack the packages first`);
     return file;
   });
@@ -210,7 +210,7 @@ async function main() {
   check(healthy.status === 0 && healthy.stdout.startsWith('## TestDrift verdict: PASS\n'), 'testdrift check on healthy.json: PASS, exit 0', healthy);
   const flaky = run(testdrift, ['check', '--report', 'flaky.json', '--format', 'json'], dir);
   check(flaky.status === 1 && JSON.parse(flaky.stdout).verdict === 'FAIL', 'testdrift check on flaky.json: FAIL, exit 1', flaky);
-  const schema = path.join(dir, 'node_modules', '@sorevalo', 'testdrift', 'testdrift.policy.schema.json');
+  const schema = path.join(dir, 'node_modules', ...PUBLISHED_NAMES['packages/cli'].split('/'), 'testdrift.policy.schema.json');
   check(existsSync(schema), 'the CLI package ships testdrift.policy.schema.json');
 
   // 2. JavaScript specs through ESM and CommonJS configs, without typescript-eslint.

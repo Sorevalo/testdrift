@@ -9,8 +9,11 @@ name: Release
 # - publish: waits for the `release` environment's reviewer, then only
 #   downloads those tarballs and publishes them. No checkout, no npm ci.
 #
-# The first 0.1.0 of each package is published manually by the owner, because
-# a trusted publisher can only be configured for a package that already exists.
+# The first version of each package is published manually by the owner,
+# because a trusted publisher can only be configured for a package that already
+# exists: 0.1.0 of the two @sorevalo packages, and 0.1.1 of the CLI under its
+# unscoped name `testdrift` (0.1.0 and 0.1.1 were also published under the old
+# name @sorevalo/testdrift, which is deprecated).
 
 on:
   workflow_dispatch:
@@ -99,7 +102,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tarballs"
           npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination "$RUNNER_TEMP/tarballs"
           cd "$RUNNER_TEMP/tarballs"
-          for name in sorevalo-testdrift-core sorevalo-eslint-plugin-testdrift sorevalo-testdrift; do
+          for name in sorevalo-testdrift-core sorevalo-eslint-plugin-testdrift testdrift; do
             test -f "${name}-${VERSION}.tgz"
           done
           test "$(ls | wc -l)" -eq 3
@@ -151,7 +154,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         working-directory: ${{ runner.temp }}/tarballs
         run: |
-          for name in sorevalo-testdrift-core sorevalo-eslint-plugin-testdrift sorevalo-testdrift; do
+          for name in sorevalo-testdrift-core sorevalo-eslint-plugin-testdrift testdrift; do
             test -f "${name}-${VERSION}.tgz"
           done
           test "$(ls | wc -l)" -eq 3
@@ -171,8 +174,8 @@ jobs:
         working-directory: ${{ runner.temp }}/tarballs
         run: npm publish "./sorevalo-eslint-plugin-testdrift-${VERSION}.tgz" --provenance --access public
 
-      - name: Publish @sorevalo/testdrift
+      - name: Publish testdrift (CLI)
         env:
           VERSION: ${{ needs.build.outputs.version }}
         working-directory: ${{ runner.temp }}/tarballs
-        run: npm publish "./sorevalo-testdrift-${VERSION}.tgz" --provenance --access public
+        run: npm publish "./testdrift-${VERSION}.tgz" --provenance --access public
