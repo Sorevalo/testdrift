@@ -160,7 +160,7 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
   - **End-to-end:** 64 Playwright tests of the built web app in Chromium, served with the production headers: theme, the "Analyzing…" indicator, security headers, no network connections from the page or its Worker, every bundled sample, policy import and export (a real download), drag and drop, "Copy PR Markdown", XSS payloads, a 20,000-test report, 390 px and 1440 px layouts, and an axe-core gate (no serious or critical violations, Night and Day).
   - **Parity:** the web app and the CLI give the same verdict and byte-identical Markdown for all 7 report fixtures, 2 compare pairs, and a custom policy.
   - **Dogfooding:** the 25 demo tests and the web app's e2e specs are linted with `configs.strict` (0 findings); the demo run and the e2e run are each gated with `testdrift check` (`PASS`).
-  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 27.7 kB, ESLint plugin 15.9 kB, CLI 12.8 kB.
+  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 27.6 kB, ESLint plugin 15.9 kB, CLI 12.8 kB.
   - **Consumer smoke:** the packed tarballs install and run on Node `22.13.0` and the latest Node 24 (CLI, ESM and CommonJS ESLint configs without `typescript-eslint`, then a TypeScript spec with `typescript-eslint`).
   - **`npm audit`:** 0 vulnerabilities.
   - **Bundle sizes** (web app, checked by `scripts/verify-dist.mjs`): `index.html` 17.6 kB; JavaScript 31.0 kB gzip in total (page 7.3 kB, Worker with the core and the six sample reports 23.2 kB); CSS 3.5 kB gzip. Budgets: 30 kB, 45 kB, and 12 kB.
