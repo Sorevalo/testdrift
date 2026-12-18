@@ -12,6 +12,28 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 export const PUBLISHED_WORKSPACES = Object.freeze(['packages/core', 'packages/eslint-plugin', 'packages/cli']);
 
 /**
+ * The npm name each published workspace must have. The CLI is unscoped
+ * (`npm i -D testdrift`); the library packages keep the `@sorevalo` scope.
+ * `@sorevalo/testdrift` is the CLI's old, deprecated name.
+ */
+export const PUBLISHED_NAMES = Object.freeze({
+  'packages/core': '@sorevalo/testdrift-core',
+  'packages/eslint-plugin': '@sorevalo/eslint-plugin-testdrift',
+  'packages/cli': 'testdrift',
+});
+
+/**
+ * The file name `npm pack` gives a package's tarball: the scope's `@` is
+ * dropped and its `/` becomes `-` (`@sorevalo/testdrift-core` →
+ * `sorevalo-testdrift-core-<version>.tgz`, `testdrift` → `testdrift-<version>.tgz`).
+ * @param {string} name
+ * @param {string} version
+ */
+export function tarballFileName(name, version) {
+  return `${name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
+}
+
+/**
  * @typedef {Record<string, string>} DependencyMap
  * @typedef {{
  *   name?: string,

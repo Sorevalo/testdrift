@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { checkNpmReleaseVersion, readNpmReleaseVersion } from '../check-pins.mjs';
 import { interpretNpmView } from '../check-release.mjs';
 import { rulesByFile } from '../consumer-smoke.mjs';
+import { PUBLISHED_NAMES, PUBLISHED_WORKSPACES, tarballFileName } from '../lib/workspace.mjs';
 
 /** @param {string} name */
 function workflow(name) {
@@ -40,7 +41,8 @@ function expectInOrder(text, needles) {
   expect([...positions].sort((a, b) => a - b)).toEqual(positions);
 }
 
-const PACKAGES_IN_ORDER = ['sorevalo-testdrift-core', 'sorevalo-eslint-plugin-testdrift', 'sorevalo-testdrift'];
+// Tarball base names (`npm pack` file names without `-<version>.tgz`), in publish order.
+const PACKAGES_IN_ORDER = ['sorevalo-testdrift-core', 'sorevalo-eslint-plugin-testdrift', 'testdrift'];
 
 describe('release.yml', () => {
   const build = jobSection(release, 'build');
@@ -87,6 +89,17 @@ describe('release.yml', () => {
     expect(build).toContain('          name: npm-tarballs\n');
     expect(build).toContain('          if-no-files-found: error\n');
     expect(build).not.toMatch(/npm publish/);
+  });
+
+  it('packs and checks the tarballs under the npm names, the CLI as unscoped testdrift', () => {
+    const names = PUBLISHED_WORKSPACES.map((dir) => PUBLISHED_NAMES[/** @type {keyof typeof PUBLISHED_NAMES} */ (dir)]);
+    expect(PACKAGES_IN_ORDER.map((base) => `${base}-1.2.3.tgz`)).toEqual(names.map((name) => tarballFileName(name, '1.2.3')));
+    const loop = `          for name in ${PACKAGES_IN_ORDER.join(' ')}; do\n`;
+    expect(build).toContain(loop);
+    expect(publish).toContain(loop);
+    expect(release).not.toContain('sorevalo-testdrift-${VERSION}');
+    expect(release).not.toContain('sorevalo-testdrift;');
+    expect(release).toContain('      - name: Publish testdrift (CLI)\n');
   });
 
   it('only downloads the tarballs and publishes core, then the ESLint plugin, then the CLI', () => {

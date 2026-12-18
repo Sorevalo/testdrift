@@ -1,5 +1,5 @@
 {
-  "name": "@sorevalo/testdrift",
+  "name": "testdrift",
   "version": "0.1.1",
   "description": "Turns Playwright JSON reports into an explainable PASS / WARN / FAIL verdict and a PR summary.",
   "keywords": [

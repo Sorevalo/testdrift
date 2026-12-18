@@ -6,7 +6,8 @@
  *
  * Usage:
  *   node scripts/sync-version.mjs --check
- *     Verifies that the three packages share one version, that every internal
+ *     Verifies that the three packages have their npm names (PUBLISHED_NAMES
+ *     in scripts/lib/workspace.mjs) and share one version, that every internal
  *     dependency pins exactly that version, that the three packages declare
  *     the same engines range, and that every version module (see
  *     VERSION_MODULES) holds that version.
@@ -17,7 +18,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DEPENDENCY_FIELDS, PUBLISHED_WORKSPACES, REPO_ROOT, isMainModule, loadPackages } from './lib/workspace.mjs';
+import { DEPENDENCY_FIELDS, PUBLISHED_NAMES, PUBLISHED_WORKSPACES, REPO_ROOT, isMainModule, loadPackages } from './lib/workspace.mjs';
 
 /** The engines range every published package declares (AGENTS.md §2). */
 export const PUBLISHED_ENGINES = '^22.13.0 || >=24';
@@ -76,7 +77,9 @@ export function findVersionProblems({ root, workspaces }) {
 
   for (const entry of published) {
     const where = `${entry.dir}/package.json`;
+    const expectedName = PUBLISHED_NAMES[/** @type {keyof typeof PUBLISHED_NAMES} */ (entry.dir)];
     if (typeof entry.json.name !== 'string') problems.push(`${where}: "name" is missing`);
+    else if (entry.json.name !== expectedName) problems.push(`${where}: "name" must be "${expectedName}", found "${entry.json.name}"`);
     if (typeof entry.json.version !== 'string' || !isValidVersion(entry.json.version)) {
       problems.push(`${where}: "version" must be x.y.z, found ${JSON.stringify(entry.json.version)}`);
     }

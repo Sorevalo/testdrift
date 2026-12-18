@@ -1,18 +1,19 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { collectPins, isWithinCutoff } from '../check-pins.mjs';
+import { PUBLISHED_NAMES, tarballFileName } from '../lib/workspace.mjs';
 import { findVersionModuleProblems, findVersionProblems, readVersionConstant, writeVersionConstant } from '../sync-version.mjs';
 
 /**
  * Builds the root and workspace package entries the scripts work on.
- * @param {{ rootDev?: Record<string, string>, pluginDeps?: Record<string, string>, cliVersion?: string }} [options]
+ * @param {{ rootDev?: Record<string, string>, pluginDeps?: Record<string, string>, cliVersion?: string, cliName?: string }} [options]
  */
-function fakeRepo({ rootDev = { eslint: '10.15.0', 'eslint-plugin-playwright': '2.12.2' }, pluginDeps, cliVersion = '0.1.0' } = {}) {
+function fakeRepo({ rootDev = { eslint: '10.15.0', 'eslint-plugin-playwright': '2.12.2' }, pluginDeps, cliVersion = '0.1.0', cliName = 'testdrift' } = {}) {
   const engines = { node: '^22.13.0 || >=24' };
   return {
     root: { dir: '.', file: 'package.json', json: { private: true, devDependencies: rootDev } },
     workspaces: [
-      { dir: 'packages/cli', file: 'packages/cli/package.json', json: { name: '@sorevalo/testdrift', version: cliVersion, engines, dependencies: { '@sorevalo/testdrift-core': '0.1.0' } } },
+      { dir: 'packages/cli', file: 'packages/cli/package.json', json: { name: cliName, version: cliVersion, engines, dependencies: { '@sorevalo/testdrift-core': '0.1.0' } } },
       { dir: 'packages/core', file: 'packages/core/package.json', json: { name: '@sorevalo/testdrift-core', version: '0.1.0', engines } },
       {
         dir: 'packages/eslint-plugin',
@@ -53,6 +54,19 @@ describe('repository scripts sanity', () => {
     expect(findVersionProblems(drifted)).toEqual([
       'published packages disagree on the version: packages/core=0.1.0, packages/eslint-plugin=0.1.0, packages/cli=0.2.0',
     ]);
+  });
+
+  it('requires the unscoped CLI name and keeps the scoped library names', () => {
+    expect(PUBLISHED_NAMES).toEqual({
+      'packages/core': '@sorevalo/testdrift-core',
+      'packages/eslint-plugin': '@sorevalo/eslint-plugin-testdrift',
+      'packages/cli': 'testdrift',
+    });
+    expect(findVersionProblems(fakeRepo({ cliName: '@sorevalo/testdrift' }))).toEqual([
+      'packages/cli/package.json: "name" must be "testdrift", found "@sorevalo/testdrift"',
+    ]);
+    expect(tarballFileName('testdrift', '0.1.1')).toBe('testdrift-0.1.1.tgz');
+    expect(tarballFileName('@sorevalo/testdrift-core', '0.1.1')).toBe('sorevalo-testdrift-core-0.1.1.tgz');
   });
 
   it('reads, rewrites, and checks the VERSION line of a version module', () => {
