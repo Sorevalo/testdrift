@@ -1,8 +1,10 @@
-# @sorevalo/testdrift
+# testdrift
 
 Command-line interface of [TestDrift](https://github.com/Sorevalo/testdrift): evaluates a Playwright `--reporter=json` report, optionally against a baseline report, under a versioned policy, and prints an explainable `PASS` / `WARN` / `FAIL` verdict as Markdown, JSON, or GitHub Actions annotations with a step summary.
 
-> **Status:** `0.x`, published on npm since `0.1.0`; releases from `0.1.1` on are published from GitHub Actions with npm provenance. The options, the JSON output, and the policy schema may still change before `1.0.0`.
+> **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`.
+>
+> **Package name:** this package was published as `@sorevalo/testdrift` up to `0.1.1`; that name is deprecated, so install `testdrift`. `testdrift@0.1.1` is a manual bootstrap publish without an npm provenance attestation (a trusted publisher can only be configured for a package that already exists); releases after it are published from GitHub Actions with provenance.
 
 ## Requirements
 
@@ -11,8 +13,9 @@ Node.js `^22.13.0 || >=24`. The only dependency is [`@sorevalo/testdrift-core`](
 ## Usage
 
 ```bash
+npm i -D testdrift
 PLAYWRIGHT_JSON_OUTPUT_NAME=report.json npx playwright test --reporter=json
-npx @sorevalo/testdrift check --report report.json
+npx testdrift check --report report.json
 ```
 
 `PLAYWRIGHT_JSON_OUTPUT_NAME` makes Playwright's JSON reporter write to a file; a `json` reporter with `outputFile` in `playwright.config` works as well.
@@ -59,7 +62,7 @@ A policy file sets thresholds; numeric thresholds trigger when the observed valu
 
 ```json
 {
-  "$schema": "./node_modules/@sorevalo/testdrift/testdrift.policy.schema.json",
+  "$schema": "./node_modules/testdrift/testdrift.policy.schema.json",
   "version": 1,
   "failOn": { "failedTests": 0, "emptyRun": true, "skippedWithoutReason": 0 },
   "warnOn": { "flakyTests": 0, "retriedShare": 0.05, "p95DurationMs": 30000 },
@@ -71,7 +74,7 @@ A policy file sets thresholds; numeric thresholds trigger when the observed valu
 }
 ```
 
-The JSON Schema ships with the package as `testdrift.policy.schema.json` (also importable as `@sorevalo/testdrift/testdrift.policy.schema.json`). An unknown key, a wrong type, or a value out of range is an error with its JSON path (exit code `2`). The metric definitions are in [`docs/METRICS.md`](https://github.com/Sorevalo/testdrift/blob/main/docs/METRICS.md).
+The JSON Schema ships with the package as `testdrift.policy.schema.json` (also importable as `testdrift/testdrift.policy.schema.json`). An unknown key, a wrong type, or a value out of range is an error with its JSON path (exit code `2`). The metric definitions are in [`docs/METRICS.md`](https://github.com/Sorevalo/testdrift/blob/main/docs/METRICS.md).
 
 ## GitHub Actions
 
@@ -83,7 +86,7 @@ The JSON Schema ships with the package as `testdrift.policy.schema.json` (also i
 
 - name: TestDrift verdict
   if: ${{ !cancelled() }}
-  run: npx @sorevalo/testdrift check --report playwright-report.json --format github
+  run: npx testdrift check --report playwright-report.json --format github
 ```
 
 Playwright exits with a non-zero code when a test fails, so the TestDrift step needs `if: ${{ !cancelled() }}` (or `always()`) to run after a failed test run.
