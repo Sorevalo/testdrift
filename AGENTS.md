@@ -10,7 +10,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 - **Five workspaces, one shared core (npm workspaces monorepo):**
   1. `packages/core` (`@sorevalo/testdrift-core`): pure TypeScript, `lib: ["ES2023"]`. **Zero Node APIs (`node:*`, `fs`, `path`, `process`), zero DOM/browser globals, zero runtime dependencies.** Owns report parsing, metrics, `compareRuns`, policy validation and evaluation, Markdown rendering, `scanSpecLite`, and the shared `ANNOTATION_REASON_PATTERN` constant.
   2. `packages/eslint-plugin` (`@sorevalo/eslint-plugin-testdrift`): flat-config presets (`recommended`, `strict`, `typed`) + exactly 4 custom AST rules (§5).
-  3. `packages/cli` (`testdrift`, unscoped, `bin: { "testdrift": "./dist/cli.js" }`): evaluates reports and exits `0`, `1`, or `2` (§6). It was published as `@sorevalo/testdrift` up to `0.1.1`; that name is deprecated and never used again. The library packages keep the `@sorevalo` scope.
+  3. `packages/cli` (`testdrift`, unscoped, `bin: { "testdrift": "./dist/cli.js" }`): evaluates reports and exits `0`, `1`, or `2` (§6). The library packages keep the `@sorevalo` scope.
   4. `apps/web` (`private: true`): static, browser-only analyzer on Cloudflare Pages. `packages/core` runs **only inside a Web Worker**; the main thread imports core **types only** (`import type`) plus a small typed message protocol, so core ships once.
   5. `examples/demo` (`private: true`): small synthetic Playwright project. **Default mode** is clean and must `PASS` in CI dogfooding. **Fixture mode** (`TESTDRIFT_FIXTURE_MODE=1`) enables deliberate faults (a retry-dependent failure, slow tests, an unreasoned skip) and is used only to generate fixtures.
 - **Strictly forbidden:** any employer or client code, names, domains, or reports (even sanitized); runtime network calls; analytics; cookies; `localStorage` / `sessionStorage` / IndexedDB; WASM parsers (`'wasm-unsafe-eval'` is forbidden); inline `<script>` / `<style>` / `style=`; Cloudflare Functions, D1, or KV.
@@ -47,7 +47,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
   - Runs on Node `22.18.0` and upgrades npm to an **exact** version, `npm install -g npm@<NPM_RELEASE_VERSION>`, where `NPM_RELEASE_VERSION` is `>=11.5.1`, written in `release.yml`, and checked by `check-pins`. Never `@latest`. There is no Node 24 release job (it would conflict with the root `engines` + `engine-strict`).
   - Trigger: `workflow_dispatch` only. The publish job uses `environment: release` (required reviewer) and is the only job with `permissions: id-token: write`.
   - Steps: `npm ci` → full test, lint, and build → `sync-version` consistency check → abort if the version already exists on the registry → publish in order `core` → `eslint-plugin` → `cli` with `npm publish --provenance --access public`. npm versions are immutable, so a partial publish is fixed forward with the next patch version.
-  - Provenance requires a **public** source repository. The first version of each package is published manually by the owner, because a trusted publisher can only be configured for a package that already exists: `0.1.0` of `@sorevalo/testdrift-core` and `@sorevalo/eslint-plugin-testdrift`, and `0.1.1` of `testdrift` (the renamed CLI). Those bootstrap versions have no provenance.
+  - Provenance requires a **public** source repository. A trusted publisher can only be configured for a package that already exists, so the first version of a new package is published manually by the owner.
 
 ## 4. Repository Workflow & AI Usage
 
