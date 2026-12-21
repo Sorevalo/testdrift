@@ -1,6 +1,6 @@
 {
   "name": "testdrift",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Turns Playwright JSON or HTML reports into an explainable PASS / WARN / FAIL verdict and a PR summary.",
   "keywords": [
     "playwright",
@@ -50,6 +50,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@sorevalo/testdrift-core": "0.2.1"
+    "@sorevalo/testdrift-core": "0.3.0"
   }
 }

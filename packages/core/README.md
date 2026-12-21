@@ -1,6 +1,6 @@
 # @sorevalo/testdrift-core
 
-Shared engine of [TestDrift](https://github.com/Sorevalo/testdrift): Playwright report parsing (JSON, and on `main` also the HTML report), metrics, policy evaluation, run comparison, and Markdown rendering.
+Shared engine of [TestDrift](https://github.com/Sorevalo/testdrift): Playwright report parsing (JSON and HTML reports), metrics, policy evaluation, run comparison, and Markdown rendering.
 
 - Pure TypeScript (ES2023), ESM only.
 - No Node or browser APIs and no runtime dependencies, so the same code runs in the CLI and in a browser Web Worker.
@@ -8,9 +8,9 @@ Shared engine of [TestDrift](https://github.com/Sorevalo/testdrift): Playwright 
 
 > **Status:** `0.x`. It is the engine of the [`testdrift`](https://www.npmjs.com/package/testdrift) CLI and the TestDrift web app; its API is not documented yet and may change before `1.0.0`.
 
-## Playwright HTML report input (on `main`, planned for `0.3.0`)
+## Playwright HTML report input (since `0.3.0`)
 
-Not in a published version yet. On `main`, `analyzeReports` also accepts the Playwright HTML report (`playwright-report/index.html`) for `reportText` and `baselineText`; the format is detected from the content. Only the data-block format of Playwright **1.65.1** is supported. The HTML report does not record parallel slots, so worker load and worker restarts are `null` for it.
+`analyzeReports` also accepts the Playwright HTML report (`playwright-report/index.html`) for `reportText` and `baselineText`; the format is detected from the content. Only the data-block format of Playwright **1.65.1** is supported. The HTML report does not record parallel slots, so worker load and worker restarts are `null` for it.
 
 - `detectReportFormat(text): 'json' | 'html'` decides from the first significant character: text that does not start with `<` is JSON. It **throws** a `ParseError` (kind `container`) for a `<`-document that names Playwright's data block only in an unsupported form.
 - `parseReport(text, options?)` detects the format and parses either one; `parsePlaywrightHtmlReport(text, options?)` parses the HTML report only; `parsePlaywrightReport` stays JSON-only.
