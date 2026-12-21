@@ -66,11 +66,20 @@ export const test = base.extend<{ guard: Guard }>({
   ],
 });
 
-/** File names of every committed report fixture, sorted. */
-export function reportFixtures(): string[] {
-  return readdirSync(REPORTS_DIR)
-    .filter((name) => name.endsWith('.json'))
+function sortedFiles(directory: string, extension: string): string[] {
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(extension))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** File names of every committed JSON report fixture, sorted. */
+export function reportFixtures(): string[] {
+  return sortedFiles(REPORTS_DIR, '.json');
+}
+
+/** File names of every committed HTML report fixture, sorted. */
+export function htmlReportFixtures(): string[] {
+  return sortedFiles(HTML_REPORTS_DIR, '.html');
 }
 
 export function readFixture(name: string): string {

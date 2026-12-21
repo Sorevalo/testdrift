@@ -1,9 +1,20 @@
-// CLI-vs-web parity (AGENTS.md §9): for every committed report fixture, the
-// page shows the same verdict and byte-identical Markdown as `testdrift check`
-// with the built CLI. Files go through the real file chooser.
+// CLI-vs-web parity (AGENTS.md §9): for every committed report fixture, JSON
+// and HTML, the page shows the same verdict and byte-identical Markdown as
+// `testdrift check` with the built CLI. Files go through the real file chooser.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { REPORTS_DIR, chooseFile, cliVerdict, exactText, expect, openAnalyzer, reportFixtures, test } from './support/fixtures.js';
+import {
+  HTML_REPORTS_DIR,
+  REPORTS_DIR,
+  chooseFile,
+  cliVerdict,
+  exactText,
+  expect,
+  htmlReportFixtures,
+  openAnalyzer,
+  reportFixtures,
+  test,
+} from './support/fixtures.js';
 
 const LENIENT_POLICY = {
   version: 1,
@@ -13,27 +24,35 @@ const LENIENT_POLICY = {
 };
 
 test.describe('CLI and web parity', { tag: '@parity' }, () => {
-  for (const name of reportFixtures()) {
+  for (const [directory, name] of [
+    ...reportFixtures().map((file) => [REPORTS_DIR, file] as const),
+    ...htmlReportFixtures().map((file) => [HTML_REPORTS_DIR, file] as const),
+  ]) {
     test(`${name}: same verdict and Markdown as testdrift check`, async ({ page }) => {
-      const expected = cliVerdict({ report: path.join(REPORTS_DIR, name) });
+      const expected = cliVerdict({ report: path.join(directory, name) });
       await openAnalyzer(page);
-      await chooseFile(page, 'Choose report file', path.join(REPORTS_DIR, name));
+      await chooseFile(page, 'Choose report file', path.join(directory, name));
       await expect(page.getByTestId('source-label')).toHaveText(`Showing: ${name}`);
       await expect(page.getByTestId('verdict-badge')).toHaveText(expected.verdict);
       await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(expected.markdown);
     });
   }
 
-  for (const [baseline, current] of [
-    ['compare-baseline.json', 'compare-pr.json'],
-    ['healthy.json', 'flaky.json'],
+  for (const [directory, baseline, current] of [
+    [REPORTS_DIR, 'compare-baseline.json', 'compare-pr.json'],
+    [REPORTS_DIR, 'healthy.json', 'flaky.json'],
+    [HTML_REPORTS_DIR, 'compare-baseline.html', 'compare-pr.html'],
+    [HTML_REPORTS_DIR, 'healthy.html', 'flaky.html'],
+    // The format is detected per file, so the two reports may differ in it.
+    [HTML_REPORTS_DIR, 'compare-baseline.json', 'compare-pr.html'],
+    [HTML_REPORTS_DIR, 'compare-baseline.html', 'compare-pr.json'],
   ] as const) {
     test(`${baseline} vs ${current}: same verdict and Markdown as testdrift check --baseline`, async ({ page }) => {
-      const expected = cliVerdict({ report: path.join(REPORTS_DIR, current), baseline: path.join(REPORTS_DIR, baseline) });
+      const expected = cliVerdict({ report: path.join(directory, current), baseline: path.join(directory, baseline) });
       await openAnalyzer(page);
       await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-      await chooseFile(page, 'Choose baseline report', path.join(REPORTS_DIR, baseline));
-      await chooseFile(page, 'Choose PR report', path.join(REPORTS_DIR, current));
+      await chooseFile(page, 'Choose baseline report', path.join(directory, baseline));
+      await chooseFile(page, 'Choose PR report', path.join(directory, current));
       await expect(page.getByTestId('compare-source')).toHaveText(`Showing: ${baseline} vs ${current}`);
       await expect(page.getByTestId('compare-badge')).toHaveText(expected.verdict);
       await expect.poll(() => exactText(page.getByTestId('md-compare'))).toBe(expected.markdown);

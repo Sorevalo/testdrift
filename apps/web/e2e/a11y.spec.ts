@@ -1,8 +1,9 @@
 // Accessibility gate (AGENTS.md §8): axe-core reports no serious or critical
 // violation on any view, in Night and in Day.
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, openAnalyzer, test } from './support/fixtures.js';
+import { HTML_REPORTS_DIR, chooseFile, expect, openAnalyzer, test } from './support/fixtures.js';
 
 const THEMES = ['Night', 'Day'] as const;
 
@@ -25,6 +26,15 @@ for (const theme of THEMES) {
     test('Single run with results and the policy editor', async ({ page }) => {
       await openAnalyzer(page);
       await useTheme(page, theme);
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+
+    test('Single run with an HTML report, whose worker card holds a note', async ({ page }) => {
+      await openAnalyzer(page);
+      await useTheme(page, theme);
+      await chooseFile(page, 'Choose report file', path.join(HTML_REPORTS_DIR, 'flaky.html'));
+      await expect(page.getByTestId('source-label')).toHaveText('Showing: flaky.html');
+      await expect(page.getByTestId('worker-bars')).toContainText('The HTML report does not record parallel slots');
       expect(await seriousViolations(page)).toEqual([]);
     });
 
@@ -54,9 +64,9 @@ for (const theme of THEMES) {
       expect(await seriousViolations(page)).toEqual([]);
     });
 
-    for (const path of ['/terms', '/privacy', '/404']) {
-      test(path, async ({ page }) => {
-        await page.goto(path);
+    for (const address of ['/terms', '/privacy', '/404']) {
+      test(address, async ({ page }) => {
+        await page.goto(address);
         await useTheme(page, theme);
         expect(await seriousViolations(page)).toEqual([]);
       });

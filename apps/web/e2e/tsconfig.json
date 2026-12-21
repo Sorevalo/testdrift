@@ -3,6 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "declaration": false,
+    "allowJs": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
