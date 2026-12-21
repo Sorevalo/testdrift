@@ -11,7 +11,7 @@ export const OUTPUT_FORMATS: readonly OutputFormat[] = ['md', 'json', 'github'];
 export const STDIN_PATH = '-';
 
 export interface CheckOptions {
-  /** Report file, or {@link STDIN_PATH} for standard input. */
+  /** Report file or HTML report directory, or {@link STDIN_PATH} for standard input. */
   readonly report: string;
   readonly baseline: string | undefined;
   readonly policy: string | undefined;
@@ -116,20 +116,25 @@ export function parseArgs(args: readonly string[]): Command {
   throw new UsageError(first.startsWith('-') ? `unknown option ${quote(first)}.` : `unknown command ${quote(first)}.`);
 }
 
-export const HELP_TEXT = `Usage: testdrift check --report <file|-> [options]
+export const HELP_TEXT = `Usage: testdrift check --report <file|dir|-> [options]
        testdrift --version
        testdrift --help
 
-Turns a Playwright JSON report (--reporter=json) into a PASS / WARN / FAIL
-verdict under a TestDrift policy, optionally against a baseline report.
+Turns a Playwright JSON or HTML report into a PASS / WARN / FAIL verdict
+under a TestDrift policy, optionally against a baseline report. The format
+is detected from the content, not from the file name.
 
 Options of check:
-  --report <file|->   Playwright JSON report to judge; "-" reads standard input
-  --baseline <file>   Baseline report; enables the compare rules
-  --policy <file>     Policy file (version 1); omitted values use the defaults
-  --format <format>   md (default), json, or github
-  --out <file>        Write the report to a file instead of standard output
-  --strict            Exit with 1 on WARN as well
+  --report <file|dir|->  Playwright report to judge: a JSON report
+                         (--reporter=json), an HTML report's index.html or
+                         its directory, or "-" for standard input
+  --baseline <file|dir>  Baseline report, in either format; enables the
+                         compare rules
+  --policy <file>        Policy file (version 1); omitted values use the
+                         defaults
+  --format <format>      md (default), json, or github
+  --out <file>           Write the report to a file instead of standard output
+  --strict               Exit with 1 on WARN as well
 
 Exit codes:
   0  PASS, or WARN without --strict

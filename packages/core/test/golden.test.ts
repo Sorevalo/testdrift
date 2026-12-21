@@ -86,7 +86,7 @@ describe.each(Object.entries(GOLDEN))('fixture %s under the default policy', (na
     expect(analysis.current.metrics).toMatchObject(expected.metrics);
     expect(Object.fromEntries(analysis.current.metrics.files.map((file) => [file.file, file.medianMs]))).toEqual(expected.fileMedians);
     expect(analysis.current.metrics.slowOutliers.map((outlier) => outlier.test.label)).toEqual(expected.outliers);
-    expect(analysis.current.metrics.workerLoad.map((slot) => slot.latencyMs)).toEqual(expected.workerLoad);
+    expect(analysis.current.metrics.workerLoad?.map((slot) => slot.latencyMs)).toEqual(expected.workerLoad);
   });
 
   it('renders the golden Markdown', async () => {

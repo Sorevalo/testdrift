@@ -67,6 +67,6 @@ describe('scan-spec requests', () => {
   it('reject input above the size limit inline', async () => {
     const response = await scan('x'.repeat(MAX_SPEC_SCAN_CHARS + 1));
     if (response.type !== 'error') throw new Error('expected an error');
-    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The spec file is larger than the Spec Scan limit of 512 KB.' });
+    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The spec file is larger than the Spec Scan limit of 512 KB.', entry: null });
   });
 });

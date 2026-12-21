@@ -52,8 +52,10 @@ export interface RunMetrics {
   readonly ciTimeMs: number;
   readonly wallTimeMs: number;
   readonly emptyRun: EmptyRunKind | null;
-  readonly workerLoad: readonly WorkerLoad[];
-  readonly workerRestarts: number;
+  /** Latency per parallel slot; null for HTML reports, which do not record parallel slots. */
+  readonly workerLoad: readonly WorkerLoad[] | null;
+  /** Attempts on a replacement worker; null for HTML reports, which do not record parallel slots. */
+  readonly workerRestarts: number | null;
   readonly files: readonly FileLatency[];
   readonly slowOutliers: readonly SlowOutlier[];
 }
@@ -189,7 +191,7 @@ function workerLoad(executed: readonly TestCase[]): WorkerLoad[] {
   const slots = new Map<number, { latencyMs: number; tests: number }>();
   for (const test of executed) {
     const last = test.attempts[test.attempts.length - 1];
-    if (last === undefined || last.parallelIndex < 0) continue;
+    if (last === undefined || last.parallelIndex === null || last.parallelIndex < 0) continue;
     const slot = slots.get(last.parallelIndex) ?? { latencyMs: 0, tests: 0 };
     slot.latencyMs += last.durationMs;
     slot.tests += 1;
@@ -200,8 +202,27 @@ function workerLoad(executed: readonly TestCase[]): WorkerLoad[] {
     .sort((a, b) => a.parallelIndex - b.parallelIndex);
 }
 
-/** Computes every single-run metric of docs/METRICS.md. */
+/**
+ * Worker restarts: attempts whose worker index is above their parallel slot.
+ * Attempts without a slot never count, so `null` is never compared as 0.
+ */
+function workerRestarts(tests: readonly TestCase[]): number {
+  let restarts = 0;
+  for (const test of tests) {
+    for (const attempt of test.attempts) {
+      if (attempt.parallelIndex !== null && attempt.workerIndex > attempt.parallelIndex) restarts++;
+    }
+  }
+  return restarts;
+}
+
+/**
+ * Computes every single-run metric of docs/METRICS.md. Worker load and
+ * worker restarts are null if and only if the run was read from an HTML
+ * report (decided by `run.format`, not by the attempts).
+ */
 export function computeMetrics(run: PlaywrightRun, options: MetricsOptions): RunMetrics {
+  const fromHtml = run.format === 'html';
   const executed = run.tests.filter(isExecuted);
   const retried = executed.filter(isRetried).length;
   const { p50Ms, p95Ms } = latencyPercentiles(run, options.minSampleForPercentiles);
@@ -224,11 +245,8 @@ export function computeMetrics(run: PlaywrightRun, options: MetricsOptions): Run
     ciTimeMs: run.tests.reduce((sum, test) => sum + ciTimeMs(test), 0),
     wallTimeMs: run.stats.durationMs,
     emptyRun,
-    workerLoad: workerLoad(executed),
-    workerRestarts: run.tests.reduce(
-      (sum, test) => sum + test.attempts.filter((attempt) => attempt.workerIndex > attempt.parallelIndex).length,
-      0,
-    ),
+    workerLoad: fromHtml ? null : workerLoad(executed),
+    workerRestarts: fromHtml ? null : workerRestarts(run.tests),
     files,
     slowOutliers,
   };

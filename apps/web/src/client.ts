@@ -59,7 +59,7 @@ export class AnalyzerClient {
         this.#handlers.get(channel)?.({
           type: 'error',
           requestId,
-          error: { kind: 'internal', message: 'The analyzer stopped unexpectedly. Reload the page and try again.', path: '$' },
+          error: { kind: 'internal', message: 'The analyzer stopped unexpectedly. Reload the page and try again.', path: '$', entry: null },
         });
       }
     });

@@ -1,13 +1,13 @@
 // runCli end to end with an in-memory CliIo: exit codes, streams, inputs,
 // guards, outputs, and colour.
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { analyzeReports, renderJson } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
 import { HELP_TEXT } from '../src/args.js';
 import { runCli } from '../src/index.js';
 import { VERSION } from '../src/version.js';
-import { fakeIo, fixturePath, fixtureText, tempDir } from './helpers.js';
+import { fakeIo, fixturePath, fixtureText, htmlPairPath, syntheticHtmlReport, syntheticReport, tempDir } from './helpers.js';
 
 const ESC = '\u001b';
 
@@ -100,7 +100,11 @@ describe('inputs', () => {
 
   it.each([
     ['a missing report', ['--report', 'missing.json'], 'Cannot read the report file "missing.json": no such file.'],
-    ['a directory', ['--report', '.'], 'Cannot read the report file ".": it is a directory.'],
+    [
+      'a directory without index.html',
+      ['--report', '.'],
+      'Cannot read the report directory ".": it has no index.html. Pass a Playwright HTML report directory or the JSON report file itself.',
+    ],
     ['a missing baseline', ['--report', fixturePath('healthy'), '--baseline', 'nope.json'], 'Cannot read the baseline report file "nope.json": no such file.'],
     ['a missing policy', ['--report', fixturePath('healthy'), '--policy', 'nope.json'], 'Cannot read the policy file "nope.json": no such file.'],
   ])('reports %s with exit code 2', async (_name, args, message) => {
@@ -139,6 +143,166 @@ describe('inputs', () => {
     writeFileSync(baseline, '[]');
     const result = await run(['check', '--report', fixturePath('healthy'), '--baseline', baseline]);
     expect(result).toMatchObject({ exitCode: 2, stderr: 'testdrift: error: Invalid baseline report at $: expected an object, found an array.\n' });
+  });
+});
+
+describe('HTML reports', () => {
+  /** A temporary directory holding `playwright-report/index.html` copied from an HTML fixture. */
+  function reportDir(name: string): string {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, 'playwright-report'));
+    copyFileSync(htmlPairPath(name, 'html'), path.join(dir, 'playwright-report', 'index.html'));
+    return dir;
+  }
+
+  it.each([
+    ['healthy', 0, 'PASS'],
+    ['flaky', 1, 'FAIL'],
+    ['empty', 1, 'FAIL'],
+    ['all-skipped', 1, 'FAIL'],
+    ['merged', 1, 'FAIL'],
+  ] as const)('reads %s.html as a file with exit %i (%s), like its JSON pair', async (name, exitCode, verdict) => {
+    const html = await run(['check', '--report', htmlPairPath(name, 'html')]);
+    const json = await run(['check', '--report', htmlPairPath(name, 'json')]);
+    expect(html.exitCode).toBe(exitCode);
+    expect(json.exitCode).toBe(exitCode);
+    expect(html.stdout.startsWith(`## TestDrift verdict: ${verdict}\n`)).toBe(true);
+    expect(html.stdout).toBe(analyzeReports({ reportText: readFileSync(htmlPairPath(name, 'html'), 'utf8') }).markdown);
+    expect(html.stderr).toBe(json.stderr);
+  });
+
+  it('reads a report directory through its index.html, with the path as given', async () => {
+    const dir = reportDir('flaky');
+    const result = await run(['check', '--report', 'playwright-report'], { cwd: dir });
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe((await run(['check', '--report', htmlPairPath('flaky', 'html')])).stdout);
+    expect((await run(['check', '--report', `playwright-report${path.sep}`], { cwd: dir })).stdout).toBe(result.stdout);
+    expect((await run(['check', '--report', path.join(dir, 'playwright-report')])).stdout).toBe(result.stdout);
+  });
+
+  it('reads an HTML report from standard input', async () => {
+    const text = readFileSync(htmlPairPath('flaky', 'html'), 'utf8');
+    const result = await run(['check', '--report', '-'], { stdin: [text.slice(0, 5000), text.slice(5000)] });
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe(analyzeReports({ reportText: text }).markdown);
+  });
+
+  it('compares across formats: an HTML baseline with a JSON report and the reverse', async () => {
+    const json = await run(['check', '--report', htmlPairPath('compare-pr', 'json'), '--baseline', htmlPairPath('compare-baseline', 'json')]);
+    const htmlBaseline = await run(['check', '--report', htmlPairPath('compare-pr', 'json'), '--baseline', htmlPairPath('compare-baseline', 'html')]);
+    const htmlReport = await run(['check', '--report', htmlPairPath('compare-pr', 'html'), '--baseline', htmlPairPath('compare-baseline', 'json')]);
+    const dir = reportDir('compare-baseline');
+    const baselineDir = await run(['check', '--report', htmlPairPath('compare-pr', 'json'), '--baseline', 'playwright-report'], { cwd: dir });
+    expect(json.stdout.startsWith('## TestDrift verdict: WARN\n')).toBe(true);
+    expect(json.stdout).toContain('compare.warnOn.p95Regression');
+    // The worker rows describe the judged report only, so a JSON report keeps them.
+    expect(htmlBaseline).toEqual(json);
+    expect(baselineDir).toEqual(json);
+    expect(htmlReport.exitCode).toBe(json.exitCode);
+    expect(htmlReport.stderr).toBe(json.stderr);
+    expect(htmlReport.stdout).toContain('| Worker restarts (usually after failures) | n/a (not recorded in HTML reports) |');
+  });
+
+  it('writes null worker fields in --format json for an HTML report', async () => {
+    const result = await run(['check', '--report', htmlPairPath('healthy', 'html'), '--format', 'json']);
+    const output = JSON.parse(result.stdout) as { metrics: { workerLoad: unknown; workerRestarts: unknown } };
+    expect(output.metrics.workerLoad).toBeNull();
+    expect(output.metrics.workerRestarts).toBeNull();
+  });
+
+  it('exits with 2 for an HTML report it cannot read', async () => {
+    const text = readFileSync(htmlPairPath('healthy', 'html'), 'utf8');
+    const truncated = await run(['check', '--report', '-'], { stdin: [text.slice(0, text.indexOf('</template>'))] });
+    expect(truncated).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(truncated.stderr).toBe('testdrift: error: Invalid HTML report: truncated report: the data block has no end.\n');
+    const otherFormat = await run(['check', '--report', '-'], { stdin: ['<html><script>window.playwrightReportBase64 = "x";</script></html>'] });
+    expect(otherFormat.exitCode).toBe(2);
+    expect(otherFormat.stderr).toContain('This Playwright HTML report format is not supported (tested with Playwright 1.65.1).');
+  });
+
+  it('encodes untrusted HTML titles in --format github like JSON titles', async () => {
+    const tests = [
+      { title: '100% broken\r\n::error::forged', status: 'unexpected' },
+      { title: 'a, b: c::d', status: 'unexpected', file: 'x,y:z.spec.ts' },
+      { title: 'skipped %0A', status: 'skipped' },
+    ];
+    const html = await run(['check', '--report', '-', '--format', 'github'], { stdin: [syntheticHtmlReport(tests)] });
+    const json = await run(['check', '--report', '-', '--format', 'github'], { stdin: [syntheticReport(tests)] });
+    expect(html.exitCode).toBe(1);
+    expect(html.stdout).toBe(json.stdout);
+    expect(html.stdout).toContain('100%25 broken%0D%0A::error::forged');
+    for (const line of html.stdout.split('\n').filter((entry) => entry !== '')) {
+      expect(line).toMatch(/^(?:::(?:error|warning) title=[^\r\n:,]*::[^\r\n]*|TestDrift verdict: .*)$/);
+    }
+  });
+});
+
+describe('report directories', () => {
+  function policyWithLimit(maxReportBytes: number): string {
+    const file = path.join(tempDir(), 'policy.json');
+    writeFileSync(file, JSON.stringify({ version: 1, limits: { maxReportBytes } }));
+    return file;
+  }
+
+  function emptyReportDir(): string {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, 'playwright-report'));
+    return dir;
+  }
+
+  const NO_INDEX = 'it has no index.html. Pass a Playwright HTML report directory or the JSON report file itself.';
+  const INDEX = path.join('playwright-report', 'index.html');
+
+  it('names a report directory without index.html', async () => {
+    const result = await run(['check', '--report', 'playwright-report'], { cwd: emptyReportDir() });
+    expect(result).toEqual({ exitCode: 2, stdout: '', stderr: `testdrift: error: Cannot read the report directory "playwright-report": ${NO_INDEX}\n`, stdinOpened: 0 });
+  });
+
+  it('names a baseline report directory without index.html', async () => {
+    const result = await run(['check', '--report', fixturePath('healthy'), '--baseline', 'playwright-report'], { cwd: emptyReportDir() });
+    expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(result.stderr).toBe(`testdrift: error: Cannot read the baseline report directory "playwright-report": ${NO_INDEX}\n`);
+  });
+
+  it('names the joined path of an index.html above limits.maxReportBytes', async () => {
+    const dir = emptyReportDir();
+    copyFileSync(htmlPairPath('healthy', 'html'), path.join(dir, INDEX));
+    const size = statSync(path.join(dir, INDEX)).size;
+    const result = await run(['check', '--report', 'playwright-report', '--policy', policyWithLimit(size - 1)], { cwd: dir });
+    expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(result.stderr).toBe(
+      `testdrift: error: The report file ${JSON.stringify(INDEX)} is ${String(size)} bytes, above limits.maxReportBytes (${String(size - 1)} bytes).\n`,
+    );
+  });
+
+  it('names an index.html that is itself a directory', async () => {
+    const dir = emptyReportDir();
+    mkdirSync(path.join(dir, INDEX));
+    const result = await run(['check', '--report', 'playwright-report'], { cwd: dir });
+    expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(result.stderr).toBe(`testdrift: error: Cannot read the report file ${JSON.stringify(INDEX)}: it is a directory.\n`);
+  });
+
+  // Permission bits do not stop root, and Windows has none to drop.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names an unreadable index.html', async () => {
+    const dir = emptyReportDir();
+    copyFileSync(htmlPairPath('healthy', 'html'), path.join(dir, INDEX));
+    chmodSync(path.join(dir, INDEX), 0o000);
+    try {
+      const result = await run(['check', '--report', 'playwright-report'], { cwd: dir });
+      expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+      expect(result.stderr).toBe(`testdrift: error: Cannot read the report file ${JSON.stringify(INDEX)}: permission denied.\n`);
+    } finally {
+      chmodSync(path.join(dir, INDEX), 0o644);
+    }
+  });
+
+  it('keeps the policy a file: a policy directory is not read through index.html', async () => {
+    const dir = emptyReportDir();
+    copyFileSync(htmlPairPath('healthy', 'html'), path.join(dir, INDEX));
+    const result = await run(['check', '--report', fixturePath('healthy'), '--policy', 'playwright-report'], { cwd: dir });
+    expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(result.stderr).toBe('testdrift: error: Cannot read the policy file "playwright-report": it is a directory.\n');
   });
 });
 

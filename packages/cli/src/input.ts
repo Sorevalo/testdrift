@@ -1,8 +1,10 @@
 // Reading reports and policies with a byte-size guard (AGENTS.md §6): a regular
 // file's size is checked with fstat before any byte is read, and every read
 // also counts bytes, so a file that grows meanwhile, a pipe, or standard input
-// can never exceed the limit either.
-import { open, type FileHandle } from 'node:fs/promises';
+// can never exceed the limit either. A report path may also name a Playwright
+// HTML report directory, which is read through its index.html.
+import { open, stat, type FileHandle } from 'node:fs/promises';
+import path from 'node:path';
 import { quote } from './args.js';
 
 /** A file that cannot be read or is too large; exit code 2. */
@@ -94,6 +96,40 @@ export async function readFileCapped(path: string, maxBytes: number, source: Inp
   } finally {
     await handle.close();
   }
+}
+
+/** The file Playwright's HTML reporter writes into its output directory. */
+export const HTML_REPORT_INDEX = 'index.html';
+
+async function isDirectory(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isDirectory();
+  } catch {
+    // Missing or unreadable: readFileCapped reports it with the path as given.
+    return false;
+  }
+}
+
+/**
+ * Reads a report or baseline report of at most `maxBytes`. A directory is read
+ * as a Playwright HTML report directory, through its index.html; messages then
+ * name the user's path joined with index.html. The format of the bytes is
+ * detected later, from their content.
+ */
+export async function readReportCapped(filePath: string, maxBytes: number, source: InputSource): Promise<Uint8Array> {
+  if (!(await isDirectory(filePath))) return readFileCapped(filePath, maxBytes, source);
+  const indexPath = path.join(filePath, HTML_REPORT_INDEX);
+  try {
+    await stat(indexPath);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') {
+      throw new InputError(
+        `Cannot read the ${source.subject} directory ${quote(source.displayPath)}: it has no ${HTML_REPORT_INDEX}. Pass a Playwright HTML report directory or the JSON report file itself.`,
+      );
+    }
+    // Anything else (for example permission denied) is reported for index.html below.
+  }
+  return readFileCapped(indexPath, maxBytes, { ...source, displayPath: path.join(source.displayPath, HTML_REPORT_INDEX) });
 }
 
 /**

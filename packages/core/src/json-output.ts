@@ -4,7 +4,12 @@ import type { TriggeredRule, Verdict } from './evaluate.js';
 import type { RunMetrics } from './metrics.js';
 import type { Policy } from './policy.js';
 
-/** Version of the JSON output format; it changes only when a field is removed or changes meaning. */
+/**
+ * Version of the JSON output format; it changes only when a field is removed or changes meaning.
+ * `metrics.workerLoad` and `metrics.workerRestarts` (and the same fields of `baselineMetrics`) are
+ * null when that report is a Playwright HTML report, which does not record parallel slots; for JSON
+ * reports they are unchanged.
+ */
 export const JSON_FORMAT_VERSION = 1;
 
 /** The machine-readable verdict that {@link renderJson} serializes. */

@@ -20,6 +20,10 @@ function coreGoldenMarkdown(name: string): string {
   return readFileSync(new URL(`../../../packages/core/test/golden/${name}.md`, import.meta.url), 'utf8');
 }
 
+function htmlPairText(name: string): string {
+  return readFileSync(new URL(`../../../fixtures/reports-html/${name}`, import.meta.url), 'utf8');
+}
+
 function fileOf(text: string, name = 'report.json', size = new TextEncoder().encode(text).byteLength): InputFile {
   return { name, size, text: () => Promise.resolve(text) };
 }
@@ -106,7 +110,7 @@ describe('policy in analyses', () => {
   it('applies the policy size limit to a file before reading it', async () => {
     const policyText = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
     const response = expectType(await analyzeFile(unreadableFile('big.json', 101), policyText), 'error');
-    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).' });
+    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).', entry: null });
   });
 
   it('rejects an invalid policy with its JSON path', async () => {
@@ -115,6 +119,7 @@ describe('policy in analyses', () => {
       kind: 'policy',
       path: '$.warnOn.retriedShare',
       message: 'Invalid policy at $.warnOn.retriedShare: expected a number from 0 to 1, found 1.5.',
+      entry: null,
     });
   });
 });
@@ -128,6 +133,7 @@ describe('inline errors', () => {
       kind: 'size',
       path: '$',
       message: `The report file is ${String(size)} bytes, above limits.maxReportBytes (${String(DEFAULT_POLICY.limits.maxReportBytes)} bytes).`,
+      entry: null,
     });
   });
 
@@ -151,13 +157,14 @@ describe('inline errors', () => {
       kind: 'shape',
       path: '$.stats.duration',
       message: 'Invalid report at $.stats.duration: expected a finite number, found a string.',
+      entry: null,
     });
   });
 
   it('turns an unexpected failure into an internal error instead of throwing', async () => {
     const file: InputFile = { name: 'broken.json', size: 10, text: () => Promise.reject(new Error('read failed')) };
     const response = expectType(await analyzeFile(file), 'error');
-    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed' });
+    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed', entry: null });
   });
 });
 
@@ -303,6 +310,7 @@ describe('policy requests', () => {
       kind: 'policy',
       path: '$.failOn.failedTests',
       message: 'Invalid policy at $.failOn.failedTests: expected a number, found null.',
+      entry: null,
     });
   });
 
@@ -310,7 +318,7 @@ describe('policy requests', () => {
     const imported = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"limits":{"minSampleForPercentiles":5}}', 'team.json') }), 'policy');
     expect(imported.policy.limits.minSampleForPercentiles).toBe(5);
     const unknown = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"warnOn":{"slowTests":1}}') }), 'error');
-    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.' });
+    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.', entry: null });
     expect(expectType(await policyRequest({ kind: 'file', file: fileOf('{"version": 1,') }), 'error').error.kind).toBe('syntax');
   });
 
@@ -321,6 +329,7 @@ describe('policy requests', () => {
       kind: 'size',
       path: '$',
       message: `The policy file is ${String(MAX_POLICY_BYTES + 1)} bytes, above the policy size limit (${String(MAX_POLICY_BYTES)} bytes).`,
+      entry: null,
     });
   });
 });
@@ -359,7 +368,7 @@ describe('view', () => {
     expect(view.tests.filter((row) => row.detail.startsWith('Slow outlier'))).toHaveLength(2);
     expect(view.rules.map((rule) => rule.id)).toEqual(['warnOn.p95DurationMs']);
     expect(view.metrics.p95Text).toBe('32.1 s');
-    expect(view.workers.length).toBeGreaterThan(0);
+    expect(view.workers?.length).toBeGreaterThan(0);
   });
 
   it('has no worker timing and no percentiles for an empty run', () => {
@@ -373,5 +382,50 @@ describe('view', () => {
   it('is structured-cloneable, so it can cross the Worker boundary', () => {
     const view = buildView(analyzeReports({ reportText: fixtureText('flaky') }));
     expect(structuredClone(view)).toEqual(view);
+  });
+});
+
+describe('HTML reports', () => {
+  it('a dropped HTML report gives null worker views and the same Markdown as core and the CLI', async () => {
+    const response = expectType(await analyzeFile(fileOf(htmlPairText('flaky.html'), 'flaky.html')), 'analysis');
+    expect(response.source).toEqual({ kind: 'file', name: 'flaky.html' });
+    expect(response.view.verdict).toBe('FAIL');
+    expect(response.view.workers).toBeNull();
+    expect(response.view.metrics.workerRestarts).toBeNull();
+    expect(response.view.tests.every((row) => row.parallelIndex === null)).toBe(true);
+    expect(response.view.tests.some((row) => row.workerIndex !== null && row.workerIndex >= 0)).toBe(true);
+    expect(response.view.markdown).toBe(coreGoldenMarkdown('html/flaky'));
+    expect(structuredClone(response.view)).toEqual(response.view);
+  });
+
+  it('differs from the view of its JSON twin only in the worker fields', async () => {
+    const html = expectType(await analyzeFile(fileOf(htmlPairText('flaky.html'), 'flaky.html')), 'analysis').view;
+    const json = expectType(await analyzeFile(fileOf(htmlPairText('flaky.json'), 'flaky.json')), 'analysis').view;
+    expect(json.workers).not.toBeNull();
+    expect(json.metrics.workerRestarts).toBe(2);
+    const withoutWorkers = {
+      ...json,
+      workers: null,
+      metrics: { ...json.metrics, workerRestarts: null },
+      tests: json.tests.map((row) => ({ ...row, parallelIndex: null })),
+      markdown: html.markdown,
+    };
+    expect(html).toEqual(withoutWorkers);
+  });
+
+  it('an HTML report error names its entry', async () => {
+    const text = htmlPairText('flaky.html');
+    const marker = '<template id="playwrightReportBase64">data:application/zip;base64,';
+    const start = text.indexOf(marker) + marker.length;
+    const end = text.indexOf('</template>', start);
+    const zip = Buffer.from(text.slice(start, end), 'base64');
+    // Change the first entry's CRC-32 in its local and its central header.
+    const central = zip.readUInt32LE(zip.length - 22 + 16);
+    const entry = zip.toString('ascii', central + 46, central + 46 + zip.readUInt16LE(central + 28));
+    zip.writeUInt32LE((zip.readUInt32LE(14) ^ 1) >>> 0, 14);
+    zip.writeUInt32LE((zip.readUInt32LE(central + 16) ^ 1) >>> 0, central + 16);
+    const broken = `${text.slice(0, start)}${zip.toString('base64')}${text.slice(end)}`;
+    const response = expectType(await analyzeFile(fileOf(broken, 'flaky.html')), 'error');
+    expect(response.error).toEqual({ kind: 'container', path: '$', entry, message: `Invalid HTML report: entry ${entry} failed its checksum.` });
   });
 });

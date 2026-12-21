@@ -19,7 +19,8 @@ export interface Attempt {
   readonly durationMs: number;
   readonly retry: number;
   readonly workerIndex: number;
-  readonly parallelIndex: number;
+  /** Parallel slot of the worker; null for HTML reports, which do not record it. */
+  readonly parallelIndex: number | null;
   readonly annotations: readonly Annotation[];
   /** First line of the error message, without ANSI colour codes; null when the attempt has no error. */
   readonly errorMessage: string | null;
@@ -44,6 +45,7 @@ export interface TestCase {
 }
 
 export interface RunStats {
+  /** ISO start time from a JSON report; null when absent and for HTML reports. */
   readonly startTime: string | null;
   /** Wall-clock duration of the whole run. */
   readonly durationMs: number;
@@ -58,11 +60,17 @@ export interface Shard {
   readonly total: number;
 }
 
-/** A parsed and normalized Playwright JSON report. Tests are in report order. */
+/** The report format a run was read from. */
+export type ReportFormat = 'json' | 'html';
+
+/** A parsed and normalized Playwright JSON or HTML report. Tests are in report order. */
 export interface PlaywrightRun {
   readonly tests: readonly TestCase[];
   readonly stats: RunStats;
+  /** `config.shard` of a JSON report; null when absent and for HTML reports. */
   readonly shard: Shard | null;
+  /** The input format. HTML reports do not record parallel slots, so worker metrics are null for them. */
+  readonly format: ReportFormat;
 }
 
 export interface ParseReportOptions {
@@ -76,31 +84,44 @@ export interface ParseReportOptions {
 export const MAX_SUITE_DEPTH = 256;
 const MAX_ERROR_MESSAGE_CHARS = 1000;
 
-const TEST_STATUSES: ReadonlyMap<string, TestStatus> = new Map([
+/** Playwright test status (`test.status`, HTML `outcome`) → normalized status. */
+export const TEST_STATUSES: ReadonlyMap<string, TestStatus> = new Map([
   ['expected', 'passed'],
   ['unexpected', 'failed'],
   ['flaky', 'flaky'],
   ['skipped', 'skipped'],
 ]);
-const ATTEMPT_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
+export const ATTEMPT_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 
 /**
  * Detail for a status value this version does not know. Playwright may add
  * statuses in a later release, so the message names the value, the known
  * ones, and the fix.
  */
-function unknownStatus(kind: 'test' | 'result', value: string, known: Iterable<string>): string {
+export function unknownStatus(kind: 'test' | 'result', value: string, known: Iterable<string>): string {
   const knownList = [...known].map((status) => JSON.stringify(status)).join(', ');
   return `unknown ${kind} status ${JSON.stringify(value)} (known: ${knownList}); if a newer Playwright version writes it, upgrade TestDrift`;
 }
 // eslint-disable-next-line no-control-regex -- ANSI escape sequences start with ESC.
 const ANSI_SEQUENCE = /\u001b\[[0-9;]*[A-Za-z]/g;
 
-class ShapeReader {
-  constructor(private readonly subject: string) {}
+/**
+ * Typed reads from parsed JSON with exact paths in errors. Internal to core:
+ * shared by the JSON and HTML report readers, not exported from the index.
+ */
+export class ShapeReader {
+  /**
+   * @param subject what is being read, for messages ("report", "report (HTML entry report.json)")
+   * @param entry the HTML report entry being read, recorded on every error
+   */
+  constructor(
+    private readonly subject: string,
+    private readonly entry?: string,
+  ) {}
 
   fail(path: string, detail: string): ParseError {
-    return new ParseError(`Invalid ${this.subject} at ${path}: ${detail}.`, { kind: 'shape', path });
+    const message = `Invalid ${this.subject} at ${path}: ${detail}.`;
+    return new ParseError(message, this.entry === undefined ? { kind: 'shape', path } : { kind: 'shape', path, entry: this.entry });
   }
 
   object(value: unknown, path: string): JsonObject {
@@ -158,7 +179,8 @@ class ShapeReader {
   }
 }
 
-function firstLine(message: string): string {
+/** First line of an error message without ANSI colour codes, trimmed and cut at 1 000 characters. */
+export function firstLine(message: string): string {
   const line = message.replace(ANSI_SEQUENCE, '').split('\n', 1)[0] ?? '';
   const trimmed = line.trim();
   return trimmed.length > MAX_ERROR_MESSAGE_CHARS ? `${trimmed.slice(0, MAX_ERROR_MESSAGE_CHARS)}…` : trimmed;
@@ -319,7 +341,7 @@ export function readPlaywrightReport(value: unknown, subject = 'report'): Playwr
       }
     }
   }
-  return { tests: context.tests, stats, shard };
+  return { tests: context.tests, stats, shard, format: 'json' };
 }
 
 /**

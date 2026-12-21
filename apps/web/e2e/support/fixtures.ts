@@ -11,6 +11,8 @@ export { expect };
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..');
 export const REPORTS_DIR = path.join(REPO_ROOT, 'fixtures', 'reports');
+/** Paired JSON and HTML reports of the same runs (Playwright's HTML reporter output, minimal shell). */
+export const HTML_REPORTS_DIR = path.join(REPO_ROOT, 'fixtures', 'reports-html');
 const CLI = path.join(REPO_ROOT, 'packages', 'cli', 'dist', 'cli.js');
 
 /** Request types that open a connection from script; the CSP forbids all of them. */
@@ -75,6 +77,11 @@ export function readFixture(name: string): string {
   return readFileSync(path.join(REPORTS_DIR, name), 'utf8');
 }
 
+/** A file of fixtures/reports-html/, for example `flaky.html`. */
+export function readHtmlPairFixture(name: string): string {
+  return readFileSync(path.join(HTML_REPORTS_DIR, name), 'utf8');
+}
+
 export interface CliResult {
   readonly status: number | null;
   readonly stdout: string;
@@ -120,16 +127,17 @@ export async function chooseFile(page: Page, buttonName: string, file: string | 
 /**
  * Drags a file onto a drop zone: a real DataTransfer holding a real File goes
  * through dragenter, dragover, and drop, as when a file is dragged from the
- * desktop. (Playwright cannot drive an operating-system drag.)
+ * desktop. (Playwright cannot drive an operating-system drag.) The MIME type
+ * is `application/json` unless given, for example `text/html`.
  */
-export async function dropFile(page: Page, zone: Locator, fileName: string, text: string): Promise<void> {
+export async function dropFile(page: Page, zone: Locator, fileName: string, text: string, mimeType = 'application/json'): Promise<void> {
   const dataTransfer = await page.evaluateHandle(
-    ([name, content]) => {
+    ([name, content, type]) => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([content], name, { type: 'application/json' }));
+      transfer.items.add(new File([content], name, { type }));
       return transfer;
     },
-    [fileName, text] as const,
+    [fileName, text, mimeType] as const,
   );
   await zone.dispatchEvent('dragenter', { dataTransfer });
   await zone.dispatchEvent('dragover', { dataTransfer });

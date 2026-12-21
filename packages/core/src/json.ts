@@ -223,21 +223,25 @@ function lineAndColumn(text: string, position: number): { line: number; column: 
  * Parses JSON text. A leading byte order mark is ignored. Syntax errors become
  * a {@link ParseError} with the position, line, and column of the problem.
  * @param subject what is being parsed, for messages ("report", "policy")
+ * @param entry the HTML report entry the text came from, recorded on errors
  */
-export function parseJsonText(text: string, subject: string): unknown {
+export function parseJsonText(text: string, subject: string, entry?: string): unknown {
   const source = text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
   try {
     return JSON.parse(source) as unknown;
   } catch {
     const failure = findJsonSyntaxError(source);
     if (failure === null) {
-      throw new ParseError(`The ${subject} could not be parsed: it is too large or nested too deeply.`, { kind: 'size', path: '$' });
+      const message = `The ${subject} could not be parsed: it is too large or nested too deeply.`;
+      throw new ParseError(message, entry === undefined ? { kind: 'size', path: '$' } : { kind: 'size', path: '$', entry });
     }
     const offset = source === text ? 0 : 1;
     const { line, column } = lineAndColumn(source, failure.position);
+    const position = failure.position + offset;
+    const details = { kind: 'syntax', path: '$', position, line, column } as const;
     throw new ParseError(
-      `The ${subject} is not valid JSON: ${failure.message} at line ${String(line)}, column ${String(column)} (position ${String(failure.position + offset)}).`,
-      { kind: 'syntax', path: '$', position: failure.position + offset, line, column },
+      `The ${subject} is not valid JSON: ${failure.message} at line ${String(line)}, column ${String(column)} (position ${String(position)}).`,
+      entry === undefined ? details : { ...details, entry },
     );
   }
 }

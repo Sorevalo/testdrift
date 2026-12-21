@@ -11,7 +11,13 @@ export default defineConfig({
   // Fixture mode has pages that take more than 30 s on purpose.
   timeout: 60_000,
   expect: { timeout: 2_000 },
-  reporter: [['list'], ['json', { outputFile: 'playwright-report/report.json' }]],
+  // CI gates both reports of the same run: the JSON report and the HTML report
+  // (a subfolder, because the HTML reporter clears only its own folder).
+  reporter: [
+    ['list'],
+    ['json', { outputFile: 'playwright-report/report.json' }],
+    ['html', { outputFolder: 'playwright-report/html', open: 'never' }],
+  ],
   use: {
     baseURL: `http://127.0.0.1:${String(port)}`,
     trace: 'off',

@@ -89,7 +89,7 @@ function summaryRows(metrics: RunMetrics): string[] {
     `| P50 · P95 latency (last attempt) | ${percentiles} |`,
     `| CI time (all attempts) | ${formatDuration(metrics.ciTimeMs)} |`,
     `| Wall time | ${formatDuration(metrics.wallTimeMs)} |`,
-    `| Worker restarts (usually after failures) | ${String(metrics.workerRestarts)} |`,
+    `| Worker restarts (usually after failures) | ${metrics.workerRestarts === null ? 'n/a (not recorded in HTML reports)' : String(metrics.workerRestarts)} |`,
   ];
 }
 

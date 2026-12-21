@@ -59,6 +59,8 @@ export interface ErrorView {
   readonly message: string;
   /** JSON path of the offending value; `$` for the whole input. */
   readonly path: string;
+  /** For an HTML report: the data entry the path is in (`report.json`, `<fileId>.json`); null otherwise. */
+  readonly entry: string | null;
 }
 
 export interface RuleView {
@@ -78,7 +80,8 @@ export interface MetricsView {
   readonly flaky: number;
   readonly skipped: number;
   readonly skippedWithoutReason: number;
-  readonly workerRestarts: number;
+  /** Null for an HTML report, which does not record parallel slots. */
+  readonly workerRestarts: number | null;
   readonly minSampleForPercentiles: number;
   readonly percentilesAvailable: boolean;
   readonly retriedShareText: string;
@@ -107,7 +110,7 @@ export interface TestRow {
   readonly latencyMs: number | null;
   readonly latencyText: string;
   readonly attempts: number;
-  /** Slot and worker of the last attempt; null without attempts. */
+  /** Slot and worker of the last attempt; null without attempts. The slot is also null for an HTML report. */
   readonly parallelIndex: number | null;
   readonly workerIndex: number | null;
   /** Flaky in this run (AGENTS.md §7.2), the same test the flaky metric counts. */
@@ -120,7 +123,8 @@ export interface AnalysisView {
   readonly verdict: Verdict;
   readonly rules: readonly RuleView[];
   readonly metrics: MetricsView;
-  readonly workers: readonly WorkerLoadView[];
+  /** Load per parallel slot; null for an HTML report, which does not record parallel slots. */
+  readonly workers: readonly WorkerLoadView[] | null;
   /** Every test, in canonical order (file, title path, project, identity). */
   readonly tests: readonly TestRow[];
   /** The PR summary, byte-identical to the CLI's `--format md` output. */

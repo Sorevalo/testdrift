@@ -1,7 +1,7 @@
 {
   "name": "testdrift-monorepo",
   "private": true,
-  "description": "TestDrift monorepo: Playwright test-discipline linting and deterministic JSON report diagnostics.",
+  "description": "TestDrift monorepo: Playwright test-discipline linting and deterministic diagnostics for JSON or HTML reports.",
   "license": "MIT",
   "author": {
     "name": "Milan Ivanović",
@@ -29,8 +29,11 @@
     "bench": "tsc -b && node scripts/bench.mjs",
     "demo": "npm run test --workspace examples/demo",
     "check-demo-report": "node packages/cli/dist/cli.js check --report examples/demo/playwright-report/report.json",
+    "check-demo-report-html": "node packages/cli/dist/cli.js check --report examples/demo/playwright-report/html",
+    "check-cross-format": "node scripts/check-cross-format.mjs",
     "check-e2e-report": "node packages/cli/dist/cli.js check --report apps/web/test-results/e2e-report.json",
     "gen-fixtures": "node scripts/gen-fixtures.mjs",
+    "gen-html-fixtures": "node scripts/gen-html-fixtures.mjs",
     "check-packages": "publint run packages/core --strict && publint run packages/eslint-plugin --strict && publint run packages/cli --strict && attw --pack packages/core --profile esm-only && attw --pack packages/eslint-plugin --profile esm-only && attw --pack packages/cli --profile esm-only",
     "check-pins": "node scripts/check-pins.mjs",
     "check-licenses": "node scripts/check-licenses.mjs",
