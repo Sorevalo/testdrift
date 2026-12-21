@@ -58,6 +58,7 @@ test.describe('security', { tag: '@security' }, () => {
     expect(html.headers()['content-security-policy']).toBe(CSP);
     expect(html.headers()['x-content-type-options']).toBe('nosniff');
     expect(html.headers()['cross-origin-opener-policy']).toBe('same-origin');
+    expect(html.headers()['strict-transport-security']).toBe('max-age=31536000');
 
     const script = /src="(\/assets\/index-[^"]+\.js)"/.exec(await html.text())?.[1] ?? 'no-script-found';
     const asset = await request.get(script);

@@ -2,7 +2,7 @@
   "name": "testdrift-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Browser-only Playwright JSON report analyzer: the TestDrift core runs in a Web Worker and nothing leaves the page.",
+  "description": "Browser-only Playwright report analyzer (JSON or HTML): the TestDrift core runs in a Web Worker and nothing leaves the page.",
   "license": "MIT",
   "type": "module",
   "scripts": {

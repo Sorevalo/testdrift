@@ -6,7 +6,7 @@
     <title>TestDrift · Playwright report verdicts in your browser</title>
     <meta
       name="description"
-      content="Drop a Playwright JSON report and get a PASS / WARN / FAIL verdict with the rules that triggered it. Runs locally: nothing is uploaded."
+      content="Drop a Playwright JSON or HTML report and get a PASS / WARN / FAIL verdict with the rules that triggered it. Runs locally: nothing is uploaded."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
@@ -40,8 +40,8 @@
       <section class="hero">
         <h1>Playwright report verdicts, computed in your browser</h1>
         <p>
-          Drop a Playwright JSON report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict with the exact
-          rules that triggered it.<br />
+          Drop a Playwright JSON or HTML report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict with the
+          exact rules that triggered it.<br />
           Nothing is uploaded: this page cannot make network requests.
         </p>
       </section>
@@ -57,12 +57,12 @@
       <section id="panel-single" role="tabpanel" aria-labelledby="tab-single" class="grid-main" tabindex="0">
         <div class="stack">
           <div class="card">
-            <h2>1. Playwright JSON report</h2>
+            <h2>1. Playwright report</h2>
             <div id="drop-single" class="dropzone">
-              <strong>Drop <code>test-results.json</code> here</strong>
-              <p>Generated with <code>npx playwright test --reporter=json</code></p>
-              <input id="file-single" type="file" accept=".json,application/json" hidden aria-label="Playwright JSON report" />
-              <button type="button" id="pick-single">Choose JSON file</button>
+              <strong>Drop a report file here</strong>
+              <p>Generated with <code>--reporter=json</code>, or the HTML report's <code>index.html</code></p>
+              <input id="file-single" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="Playwright report" />
+              <button type="button" id="pick-single">Choose report file</button>
             </div>
             <div id="error-single" class="error-banner" role="alert" hidden></div>
             <div class="hint">Or load a sample report:</div>
@@ -221,14 +221,14 @@
               <div id="drop-base" class="dropzone">
                 <strong>Baseline report (<code>main</code>)</strong>
                 <p id="base-label">Not loaded yet</p>
-                <input id="file-base" type="file" accept=".json,application/json" hidden aria-label="Baseline Playwright JSON report" />
-                <button type="button" id="pick-base">Choose baseline JSON</button>
+                <input id="file-base" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="Baseline Playwright report" />
+                <button type="button" id="pick-base">Choose baseline report</button>
               </div>
               <div id="drop-curr" class="dropzone">
                 <strong>PR report</strong>
                 <p id="curr-label">Not loaded yet</p>
-                <input id="file-curr" type="file" accept=".json,application/json" hidden aria-label="PR Playwright JSON report" />
-                <button type="button" id="pick-curr">Choose PR JSON</button>
+                <input id="file-curr" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="PR Playwright report" />
+                <button type="button" id="pick-curr">Choose PR report</button>
               </div>
             </div>
             <div id="error-compare" class="error-banner" role="alert" hidden></div>

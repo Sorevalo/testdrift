@@ -5,7 +5,19 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { REPORTS_DIR, chooseFile, cliVerdict, exactText, expect, openAnalyzer, readFixture, test } from './support/fixtures.js';
+import { buildHtmlReport, decodeHtmlReport } from '../../../scripts/lib/html-report.mjs';
+import {
+  HTML_REPORTS_DIR,
+  REPORTS_DIR,
+  chooseFile,
+  cliVerdict,
+  exactText,
+  expect,
+  openAnalyzer,
+  readFixture,
+  readHtmlPairFixture,
+  test,
+} from './support/fixtures.js';
 
 const PAYLOADS = [
   `<img src=x onerror="document.title='xss'">`,
@@ -57,6 +69,53 @@ function hostileReport(): string {
   return `${JSON.stringify(report, null, 2)}\n`;
 }
 
+interface HostileHtmlTest {
+  title: string;
+  path: string[];
+  tags: string[];
+  annotations: { type: string; description?: string }[];
+  results: { errors: { message?: string }[] }[];
+}
+interface HostileHtmlEntry {
+  fileId: string;
+  fileName: string;
+  tests: HostileHtmlTest[];
+}
+interface HostileHtmlIndex {
+  metadata: Record<string, unknown>;
+  files: { fileId: string; fileName: string }[];
+}
+
+/**
+ * The flaky HTML fixture with a payload in every test title, describe title,
+ * tag, annotation, and error message, and in the metadata that is never read.
+ * With `renamed`, `report.json` also names its first spec file differently
+ * from that file's entry, which core rejects with a message quoting the name.
+ */
+function hostileHtmlReport(renamed?: string): string {
+  const decoded = decodeHtmlReport(readHtmlPairFixture('flaky.html'));
+  const index = decoded.get('report.json') as HostileHtmlIndex;
+  index.metadata = { gitCommit: { subject: PAYLOADS[1] } };
+  const entries = [...decoded].filter(([name]) => name !== 'report.json').map(([, value]) => value as HostileHtmlEntry);
+  for (const [position, entry] of entries.flatMap((file) => file.tests).entries()) {
+    const payload = PAYLOADS[position % PAYLOADS.length] ?? '';
+    entry.title = `${payload} #${String(position)}`;
+    entry.path = [...entry.path, payload];
+    entry.tags = [...entry.tags, `@<i>${String(position)}</i>`];
+    for (const annotation of entry.annotations) annotation.description = payload;
+    for (const error of entry.results.flatMap((result) => result.errors)) error.message = payload;
+  }
+  if (renamed !== undefined) {
+    const file = entries.find((entry) => entry.fileId === index.files[0]?.fileId);
+    if (file === undefined) throw new Error('The fixture has no spec file');
+    file.fileName = renamed;
+  }
+  return buildHtmlReport(
+    index,
+    entries.map((entry) => ({ fileId: entry.fileId, value: entry })),
+  );
+}
+
 /** Elements and attributes that would show an injection. */
 async function injectedMarkup(page: Page): Promise<{ title: string; images: (string | null)[]; scripts: (string | null)[]; handlers: string[] }> {
   return page.evaluate(() => ({
@@ -77,11 +136,55 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
 
     await openAnalyzer(page);
     const scriptsBefore = (await injectedMarkup(page)).scripts;
-    await chooseFile(page, 'Choose JSON file', file);
+    await chooseFile(page, 'Choose report file', file);
     await expect(page.getByTestId('source-label')).toHaveText('Showing: hostile.json');
     const table = page.getByRole('table');
     for (const payload of PAYLOADS) await expect(table).toContainText(payload);
     await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(expected.markdown);
+    expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+  });
+
+  test('payloads in an HTML report in the Single run view', async ({ page }, testInfo) => {
+    const file = testInfo.outputPath('hostile.html');
+    writeFileSync(file, hostileHtmlReport());
+    const expected = cliVerdict({ report: file });
+
+    await openAnalyzer(page);
+    const scriptsBefore = (await injectedMarkup(page)).scripts;
+    await chooseFile(page, 'Choose report file', file);
+    await expect(page.getByTestId('source-label')).toHaveText('Showing: hostile.html');
+    const table = page.getByRole('table');
+    for (const payload of PAYLOADS) await expect(table).toContainText(payload);
+    await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(expected.markdown);
+    expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+  });
+
+  test('payloads in an HTML report in the Compare view', async ({ page }, testInfo) => {
+    const file = testInfo.outputPath('hostile-pr.html');
+    writeFileSync(file, hostileHtmlReport());
+    const baseline = path.join(HTML_REPORTS_DIR, 'healthy.html');
+    const expected = cliVerdict({ report: file, baseline });
+
+    await openAnalyzer(page);
+    const scriptsBefore = (await injectedMarkup(page)).scripts;
+    await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
+    await chooseFile(page, 'Choose baseline report', baseline);
+    await chooseFile(page, 'Choose PR report', file);
+    await expect(page.getByTestId('compare-source')).toHaveText('Showing: healthy.html vs hostile-pr.html');
+    // The changed rows of this pair carry some of the payloads, shown as text.
+    const changed = await exactText(page.getByRole('table'));
+    expect(PAYLOADS.filter((payload) => changed.includes(payload)).length).toBeGreaterThan(0);
+    await expect.poll(() => exactText(page.getByTestId('md-compare'))).toBe(expected.markdown);
+    expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+  });
+
+  test('a payload in the error about an HTML report', async ({ page }) => {
+    await openAnalyzer(page);
+    const scriptsBefore = (await injectedMarkup(page)).scripts;
+    await chooseFile(page, 'Choose report file', { name: 'hostile.html', mimeType: 'text/html', buffer: Buffer.from(hostileHtmlReport(PAYLOADS[1])) });
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText(JSON.stringify(PAYLOADS[1]));
+    await expect(alert).toContainText('report.json › $.files[0].fileName');
     expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
   });
 
@@ -93,8 +196,8 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
     await openAnalyzer(page);
     const scriptsBefore = (await injectedMarkup(page)).scripts;
     await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-    await chooseFile(page, 'Choose baseline JSON', path.join(REPORTS_DIR, 'healthy.json'));
-    await chooseFile(page, 'Choose PR JSON', file);
+    await chooseFile(page, 'Choose baseline report', path.join(REPORTS_DIR, 'healthy.json'));
+    await chooseFile(page, 'Choose PR report', file);
     await expect(page.getByTestId('compare-source')).toHaveText('Showing: healthy.json vs hostile-pr.json');
     // The changed rows of this pair carry the <script> and javascript: payloads.
     await expect(page.getByRole('table')).toContainText(PAYLOADS[1]);
