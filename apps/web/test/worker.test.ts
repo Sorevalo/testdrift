@@ -106,7 +106,7 @@ describe('policy in analyses', () => {
   it('applies the policy size limit to a file before reading it', async () => {
     const policyText = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
     const response = expectType(await analyzeFile(unreadableFile('big.json', 101), policyText), 'error');
-    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).' });
+    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).', entry: null });
   });
 
   it('rejects an invalid policy with its JSON path', async () => {
@@ -115,6 +115,7 @@ describe('policy in analyses', () => {
       kind: 'policy',
       path: '$.warnOn.retriedShare',
       message: 'Invalid policy at $.warnOn.retriedShare: expected a number from 0 to 1, found 1.5.',
+      entry: null,
     });
   });
 });
@@ -128,6 +129,7 @@ describe('inline errors', () => {
       kind: 'size',
       path: '$',
       message: `The report file is ${String(size)} bytes, above limits.maxReportBytes (${String(DEFAULT_POLICY.limits.maxReportBytes)} bytes).`,
+      entry: null,
     });
   });
 
@@ -151,13 +153,14 @@ describe('inline errors', () => {
       kind: 'shape',
       path: '$.stats.duration',
       message: 'Invalid report at $.stats.duration: expected a finite number, found a string.',
+      entry: null,
     });
   });
 
   it('turns an unexpected failure into an internal error instead of throwing', async () => {
     const file: InputFile = { name: 'broken.json', size: 10, text: () => Promise.reject(new Error('read failed')) };
     const response = expectType(await analyzeFile(file), 'error');
-    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed' });
+    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed', entry: null });
   });
 });
 
@@ -303,6 +306,7 @@ describe('policy requests', () => {
       kind: 'policy',
       path: '$.failOn.failedTests',
       message: 'Invalid policy at $.failOn.failedTests: expected a number, found null.',
+      entry: null,
     });
   });
 
@@ -310,7 +314,7 @@ describe('policy requests', () => {
     const imported = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"limits":{"minSampleForPercentiles":5}}', 'team.json') }), 'policy');
     expect(imported.policy.limits.minSampleForPercentiles).toBe(5);
     const unknown = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"warnOn":{"slowTests":1}}') }), 'error');
-    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.' });
+    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.', entry: null });
     expect(expectType(await policyRequest({ kind: 'file', file: fileOf('{"version": 1,') }), 'error').error.kind).toBe('syntax');
   });
 
@@ -321,6 +325,7 @@ describe('policy requests', () => {
       kind: 'size',
       path: '$',
       message: `The policy file is ${String(MAX_POLICY_BYTES + 1)} bytes, above the policy size limit (${String(MAX_POLICY_BYTES)} bytes).`,
+      entry: null,
     });
   });
 });
@@ -359,7 +364,7 @@ describe('view', () => {
     expect(view.tests.filter((row) => row.detail.startsWith('Slow outlier'))).toHaveLength(2);
     expect(view.rules.map((rule) => rule.id)).toEqual(['warnOn.p95DurationMs']);
     expect(view.metrics.p95Text).toBe('32.1 s');
-    expect(view.workers.length).toBeGreaterThan(0);
+    expect(view.workers?.length).toBeGreaterThan(0);
   });
 
   it('has no worker timing and no percentiles for an empty run', () => {

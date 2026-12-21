@@ -34,9 +34,9 @@ export const MAX_POLICY_BYTES = MAX_POLICY_CHARS * 3;
 export const POLICY_SCHEMA_ID = typeof POLICY_SCHEMA.$id === 'string' ? POLICY_SCHEMA.$id : './testdrift.policy.schema.json';
 
 function errorView(error: unknown): ErrorView {
-  if (error instanceof ParseError) return { kind: error.kind, message: error.message, path: error.path };
+  if (error instanceof ParseError) return { kind: error.kind, message: error.message, path: error.path, entry: error.entry ?? null };
   const detail = error instanceof Error ? error.message : String(error);
-  return { kind: 'internal', message: `Unexpected error: ${detail}`, path: '$' };
+  return { kind: 'internal', message: `Unexpected error: ${detail}`, path: '$', entry: null };
 }
 
 function sizeError(subject: string, size: number, limitName: string, maxBytes: number): ParseError {

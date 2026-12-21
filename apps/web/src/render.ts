@@ -72,7 +72,15 @@ function workerBar(fraction: number): SVGSVGElement {
   return svg;
 }
 
-function workerRows(workers: readonly WorkerLoadView[]): HTMLElement[] {
+function workerRows(workers: readonly WorkerLoadView[] | null): HTMLElement[] {
+  if (workers === null) {
+    return [
+      el('p', {
+        className: 'muted-note',
+        text: 'The HTML report does not record parallel slots, so worker load is not available. Use the JSON reporter to see it.',
+      }),
+    ];
+  }
   if (workers.length === 0) return [el('p', { className: 'muted-note', text: 'No executed tests, so no worker timing.' })];
   const max = Math.max(1, ...workers.map((worker) => worker.latencyMs));
   return workers.map((worker) =>
@@ -97,8 +105,19 @@ function statusPill(row: TestRow): HTMLSpanElement {
   return el('span', { className: `pill ${STATUS_PILL[status]}`, text: status.toUpperCase() });
 }
 
+/**
+ * Slot and worker of the last attempt: `p1 / w3` from a JSON report (as
+ * before), `w3` from an HTML report, which records no slot, and `—` otherwise,
+ * including an HTML attempt that never ran on a worker (`workerIndex` -1).
+ */
+function workerCell(row: TestRow): string {
+  if (row.workerIndex === null) return '—';
+  if (row.parallelIndex !== null) return `p${String(row.parallelIndex)} / w${String(row.workerIndex)}`;
+  return row.workerIndex >= 0 ? `w${String(row.workerIndex)}` : '—';
+}
+
 function tableRow(row: TestRow): HTMLTableRowElement {
-  const worker = row.parallelIndex === null || row.workerIndex === null ? '—' : `p${String(row.parallelIndex)} / w${String(row.workerIndex)}`;
+  const worker = workerCell(row);
   return el('tr', {}, [
     el('td', {}, [el('strong', { text: row.title }), el('div', { className: 'cell-sub', text: `${row.file} · ${row.projectName}` })]),
     el('td', {}, [statusPill(row)]),
@@ -138,7 +157,10 @@ export function renderSingleRun(elements: SingleRunElements, view: AnalysisView,
   renderVerdict(elements, view.verdict, view.rules);
   elements.kpiGrid.replaceChildren(...kpiTiles(view.metrics));
   elements.workerBars.replaceChildren(...workerRows(view.workers));
-  elements.workerNote.textContent = `Worker restarts (usually after failures): ${String(view.metrics.workerRestarts)}. Valid for a single unmerged report.`;
+  elements.workerNote.textContent =
+    view.metrics.workerRestarts === null
+      ? 'Worker restarts: not recorded in HTML reports.'
+      : `Worker restarts (usually after failures): ${String(view.metrics.workerRestarts)}. Valid for a single unmerged report.`;
   renderDiagnostics(elements, view, filter);
   elements.markdown.textContent = view.markdown;
 }
@@ -153,7 +175,8 @@ export function renderError(box: HTMLElement, error: ErrorView | null, lead = 'C
     box.replaceChildren();
     return;
   }
-  box.replaceChildren(el('strong', { text: `${lead} ` }), `${error.message} `, el('code', { text: error.path }));
+  const where = error.entry === null ? error.path : `${error.entry} › ${error.path}`;
+  box.replaceChildren(el('strong', { text: `${lead} ` }), `${error.message} `, el('code', { text: where }));
   if (note !== '') box.append(` ${note}`);
   box.hidden = false;
 }

@@ -110,12 +110,15 @@ export function buildView(analysis: Analysis): AnalysisView {
     ciTimeText: formatDuration(metrics.ciTimeMs),
   };
 
-  const workers: WorkerLoadView[] = metrics.workerLoad.map((slot) => ({
-    parallelIndex: slot.parallelIndex,
-    latencyMs: slot.latencyMs,
-    latencyText: formatDuration(slot.latencyMs),
-    tests: slot.tests,
-  }));
+  const workers: WorkerLoadView[] | null =
+    metrics.workerLoad === null
+      ? null
+      : metrics.workerLoad.map((slot) => ({
+          parallelIndex: slot.parallelIndex,
+          latencyMs: slot.latencyMs,
+          latencyText: formatDuration(slot.latencyMs),
+          tests: slot.tests,
+        }));
 
   return {
     verdict: analysis.evaluation.verdict,
