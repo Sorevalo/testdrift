@@ -174,7 +174,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
     Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()
     Cross-Origin-Opener-Policy: same-origin
     Cross-Origin-Resource-Policy: same-origin
-    Strict-Transport-Security: max-age=86400
+    Strict-Transport-Security: max-age=31536000
 
   /assets/*
     Cache-Control: public, max-age=31536000, immutable
