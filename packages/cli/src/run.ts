@@ -14,7 +14,7 @@ import {
 } from '@sorevalo/testdrift-core';
 import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat } from './args.js';
 import { capStepSummary, renderGithub } from './github.js';
-import { InputError, decodeUtf8, readCapped, readFileCapped, type InputSource } from './input.js';
+import { InputError, decodeUtf8, readCapped, readFileCapped, readReportCapped, type InputSource } from './input.js';
 import { VERSION } from './version.js';
 
 /** 0: PASS, or WARN without --strict. 1: FAIL, or WARN with --strict. 2: usage, file, policy, or parse error. */
@@ -110,13 +110,13 @@ async function readInputs(options: CheckOptions, io: CliIo): Promise<Analysis> {
     if (io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
     reportBytes = await readCapped(io.stdin(), maxBytes, reportSource);
   } else {
-    reportBytes = await readFileCapped(resolve(io.cwd, options.report), maxBytes, reportSource);
+    reportBytes = await readReportCapped(resolve(io.cwd, options.report), maxBytes, reportSource);
   }
   const baselineText =
     options.baseline === undefined
       ? undefined
       : decodeUtf8(
-          await readFileCapped(resolve(io.cwd, options.baseline), maxBytes, {
+          await readReportCapped(resolve(io.cwd, options.baseline), maxBytes, {
             subject: 'baseline report',
             displayPath: options.baseline,
             limitName: 'limits.maxReportBytes',

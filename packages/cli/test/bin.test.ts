@@ -3,10 +3,10 @@
 // and runtime imports limited to core and a few Node.js file APIs (no network,
 // no child processes, so no ESLint).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PACKAGE_DIR, REPO_ROOT, fixturePath, fixtureText, tempDir } from './helpers.js';
+import { PACKAGE_DIR, REPO_ROOT, fixturePath, fixtureText, htmlPairPath, tempDir } from './helpers.js';
 
 const CLI = path.join(PACKAGE_DIR, 'dist', 'cli.js');
 const packageJson = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
@@ -55,6 +55,16 @@ describe('dist/cli.js', () => {
       stdout: '',
       stderr: 'testdrift: error: Cannot read the report file "missing.json": no such file.\n',
     });
+  });
+
+  it('reads a Playwright HTML report directory through its index.html', () => {
+    const dir = path.join(tempDir(), 'playwright-report');
+    mkdirSync(dir);
+    copyFileSync(htmlPairPath('flaky', 'html'), path.join(dir, 'index.html'));
+    const result = cli(['check', '--report', dir]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe(readFileSync(path.join(REPO_ROOT, 'packages/core/test/golden/html/flaky.md'), 'utf8'));
+    expect(result.stderr).toBe('testdrift: FAIL: 2 FAIL rules and 2 WARN rules triggered (exit code 1).\n');
   });
 
   it('appends to GITHUB_STEP_SUMMARY and prints annotations with --format github', () => {
