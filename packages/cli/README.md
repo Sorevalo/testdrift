@@ -1,6 +1,6 @@
 # testdrift
 
-Command-line interface of [TestDrift](https://github.com/Sorevalo/testdrift): evaluates a Playwright JSON report (`--reporter=json`) or, from `0.3.0`, a Playwright HTML report, optionally against a baseline report, under a versioned policy, and prints an explainable `PASS` / `WARN` / `FAIL` verdict as Markdown, JSON, or GitHub Actions annotations with a step summary.
+Command-line interface of [TestDrift](https://github.com/Sorevalo/testdrift): evaluates a Playwright JSON report (`--reporter=json`) or HTML report (`playwright-report/`), optionally against a baseline report, under a versioned policy, and prints an explainable `PASS` / `WARN` / `FAIL` verdict as Markdown, JSON, or GitHub Actions annotations with a step summary.
 
 > **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`.
 
@@ -34,7 +34,7 @@ testdrift --help
 | `--out <file>` | Write the report to a file instead of standard output |
 | `--strict` | Exit with `1` on `WARN` as well |
 
-### Playwright HTML reports (on `main`, planned for `0.3.0`)
+### Playwright HTML reports (since `0.3.0`)
 
 Already have a `playwright-report/` folder from Playwright's default HTML reporter? Pass the folder or its `index.html`:
 
@@ -105,7 +105,7 @@ The JSON Schema ships with the package as `testdrift.policy.schema.json` (also i
 
 Playwright exits with a non-zero code when a test fails, so the TestDrift step needs `if: ${{ !cancelled() }}` (or `always()`) to run after a failed test run.
 
-With Playwright's HTML reporter (from `0.3.0`), which writes to `playwright-report/` by default, point the step at that folder:
+With Playwright's HTML reporter, which writes to `playwright-report/` by default, point the step at that folder:
 
 ```yaml
 - name: Run Playwright
