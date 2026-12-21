@@ -35,7 +35,7 @@ const PAGE = `<!doctype html>
   </head>
   <body>
     <a href="/">Home</a> <a href="/terms">Terms</a> <a href="/privacy#top">Privacy</a>
-    <a href="mailto:support@sorevalo.com">support@sorevalo.com</a> <a href="https://sorevalo.com">A Sorevalo app</a>
+    <a href="mailto:support@sorevalo.com">support@sorevalo.com</a> <a href="https://github.com/Sorevalo/testdrift">Source</a>
   </body>
 </html>
 `;
