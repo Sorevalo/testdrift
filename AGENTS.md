@@ -6,7 +6,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 
 ## 1. Product & Scope
 
-- **Product:** **TestDrift** (`https://testdrift.sorevalo.com`, repo `https://github.com/Sorevalo/testdrift`, MIT license). One clear job: lint Playwright test source for discipline leaks (including patterns AI assistants commonly produce) and turn Playwright JSON reports into an explainable **`PASS` / `WARN` / `FAIL`** verdict and PR summary.
+- **Product:** **TestDrift** (`https://testdrift.sorevalo.com`, repo `https://github.com/Sorevalo/testdrift`, MIT license). One clear job: lint Playwright test source for discipline leaks (including patterns AI assistants commonly produce) and turn Playwright JSON or HTML reports into an explainable **`PASS` / `WARN` / `FAIL`** verdict and PR summary.
 - **Five workspaces, one shared core (npm workspaces monorepo):**
   1. `packages/core` (`@sorevalo/testdrift-core`): pure TypeScript, `lib: ["ES2023"]`. **Zero Node APIs (`node:*`, `fs`, `path`, `process`), zero DOM/browser globals, zero runtime dependencies.** Owns report parsing, metrics, `compareRuns`, policy validation and evaluation, Markdown rendering, `scanSpecLite`, and the shared `ANNOTATION_REASON_PATTERN` constant.
   2. `packages/eslint-plugin` (`@sorevalo/eslint-plugin-testdrift`): flat-config presets (`recommended`, `strict`, `typed`) + exactly 4 custom AST rules (§5).
@@ -78,11 +78,12 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 
 ## 6. CLI Contract (`packages/cli`)
 
-- **Usage:** `testdrift check --report <file|-> [--baseline <file>] [--policy <file>] [--format md|json|github] [--out <file>] [--strict]`, plus `--version` and `--help`. Honors `NO_COLOR`. Makes no network calls and never runs ESLint.
+- **Usage:** `testdrift check --report <file|dir|-> [--baseline <file|dir>] [--policy <file>] [--format md|json|github] [--out <file>] [--strict]`, plus `--version` and `--help`. Honors `NO_COLOR`. Makes no network calls and never runs ESLint.
+- **Report inputs:** `--report` and `--baseline` take a Playwright JSON report or HTML report; the format is detected from the content (§7.1), never from the file name, so a report and its baseline may use different formats. A directory is read through its `index.html`, and messages name the user's path joined with `index.html` (`path.join`, not an absolute path); a directory without `index.html` → `Cannot read the report directory "<dir>": it has no index.html. Pass a Playwright HTML report directory or the JSON report file itself.` (`baseline report directory` for `--baseline`), exit `2`. `--policy` takes a file only. No positional report argument.
 - **Exit codes:** `0` = `PASS`, or `WARN` without `--strict`; `1` = `FAIL`, or `WARN` with `--strict`; `2` = usage, file, policy, or parse error.
 - **Streams:** the report goes to stdout (or to `--out`); diagnostics and errors go to stderr.
 - **`--format github`:** appends the Markdown summary to `$GITHUB_STEP_SUMMARY` when that variable is set (truncated well under 1 MiB) and emits at most 10 `::error::` and 10 `::warning::` workflow commands, followed by one summary line for the rest. Every value placed into a workflow command is encoded (`%` → `%25`, `\r` → `%0D`, `\n` → `%0A`, plus `:` and `,` inside properties), because test titles are untrusted and could otherwise inject workflow commands.
-- **Size guard:** the CLI checks the file's byte size (`stat`) against `limits.maxReportBytes` before reading it.
+- **Size guard:** the CLI checks the file's byte size (`stat`) against `limits.maxReportBytes` before reading it (for a directory, the size of its `index.html`).
 
 ## 7. `packages/core`: Parsing, Metrics, Policy
 
@@ -191,3 +192,4 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 - **HTML fixtures** (`fixtures/reports-html/`) are pairs `<scenario>.json` + `<scenario>.html` from **one** demo run with `--reporter=json,html` (`scripts/gen-html-fixtures.mjs`), including a `merged` pair from `merge-reports --reporter=json,html`. The `.html` is a minimal shell around the sanitized, re-zipped data block; Playwright's viewer is never committed. Leak and forbidden-token scans run on the **decoded** entries (the raw `.html` gets only the path checks), idempotence is checked on decoded entries, and each pair must hold the same test identities.
 - **Cross-format parity:** for every HTML pair, the HTML and JSON reports give the same verdict, rules, and tests; the Markdown is byte-identical except the worker-restarts row, and the JSON output is equal once the JSON side's `workerLoad` / `workerRestarts` are `null`. Reversing files and tests must not change the Markdown or JSON output.
 - **Dogfooding:** `examples/demo` (default mode) and the `apps/web` e2e specs are linted with `configs.strict`, and CI gates the demo run with `testdrift check --format github`.
+- **Real HTML output in CI:** the demo writes its JSON report and an HTML report (`playwright-report/html`, viewer included) in the same run. CI gates the HTML report directory with `testdrift check --format github` (it must `PASS`), and `scripts/check-cross-format.mjs` runs the built CLI with `--format md` on both reports and requires the same exit code and byte-identical Markdown except the worker-restarts row. Consumer smoke also checks an HTML report file and an HTML report directory.

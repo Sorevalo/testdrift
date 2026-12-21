@@ -1,7 +1,7 @@
 {
   "name": "testdrift-monorepo",
   "private": true,
-  "description": "TestDrift monorepo: Playwright test-discipline linting and deterministic JSON report diagnostics.",
+  "description": "TestDrift monorepo: Playwright test-discipline linting and deterministic diagnostics for JSON or HTML reports.",
   "license": "MIT",
   "author": {
     "name": "Milan Ivanović",
