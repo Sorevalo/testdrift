@@ -11,11 +11,18 @@
  * colour codes, and URL origins are removed. The result is checked with
  * findLeaks() before it is written.
  *
+ * sanitizeHtmlReport() does the same for a Playwright HTML report: it decodes
+ * the data block with the reference tools in scripts/lib/html-report.mjs,
+ * rebuilds every entry from an allow-list (metadata, options, machines, steps,
+ * attachments, code frames, and annotation locations are dropped), and writes
+ * a minimal shell without Playwright's viewer around the re-zipped data.
+ *
  * Usage: node scripts/sanitize-fixture.mjs <raw.json> <out.json> --root <demo dir>
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { buildHtmlReport, decodeHtmlReport } from './lib/html-report.mjs';
 import { isMainModule } from './lib/workspace.mjs';
 
 /** The fixed root every demo path is rewritten to. */
@@ -199,6 +206,113 @@ export function sanitizeReport(report, { root }) {
     errors: asArray(report.errors).map((error) => sanitizeError(clean, error)),
     stats: isObject(report.stats) ? pick(report.stats, ['startTime', 'duration', 'expected', 'skipped', 'unexpected', 'flaky']) : {},
   };
+}
+
+/** Start time of every attempt in a sanitized HTML report. */
+const EPOCH_ISO = '1970-01-01T00:00:00.000Z';
+
+/**
+ * @param {(text: string) => string} clean
+ * @param {unknown} value an HTML error (`{ message, codeframe? }`) or a string
+ */
+function sanitizeHtmlError(clean, value) {
+  return { message: firstLine(clean, isObject(value) ? value.message : value) };
+}
+
+/**
+ * @param {(text: string) => string} clean
+ * @param {JsonObject} result
+ */
+function sanitizeHtmlResult(clean, result) {
+  return {
+    duration: result.duration,
+    startTime: EPOCH_ISO,
+    retry: result.retry,
+    steps: [],
+    errors: asArray(result.errors).map((error) => sanitizeHtmlError(clean, error)),
+    status: result.status,
+    annotations: sanitizeAnnotations(clean, result.annotations),
+    attachments: [],
+    workerIndex: result.workerIndex,
+  };
+}
+
+/**
+ * @param {(text: string) => string} clean
+ * @param {JsonObject} test
+ */
+function sanitizeHtmlTest(clean, test) {
+  return {
+    testId: test.testId,
+    title: test.title,
+    projectName: test.projectName,
+    location: sanitizeLocation(clean, test.location) ?? {},
+    duration: test.duration,
+    annotations: sanitizeAnnotations(clean, test.annotations),
+    tags: asArray(test.tags),
+    outcome: test.outcome,
+    path: asArray(test.path),
+    ok: test.ok,
+    results: asArray(test.results).filter(isObject).map((result) => sanitizeHtmlResult(clean, result)),
+  };
+}
+
+/**
+ * Rebuilds a raw Playwright HTML report (`index.html`) from the allow-listed
+ * fields of its entries and returns the minimal shell around them. Spec-file
+ * entries keep their order; `report.json` is written last.
+ * @param {string} text the raw `index.html`
+ * @param {SanitizeOptions} options
+ * @returns {string}
+ */
+export function sanitizeHtmlReport(text, { root }) {
+  const clean = createCleaner(root);
+  const entries = decodeHtmlReport(text);
+  const report = entries.get('report.json');
+  if (!isObject(report)) throw new Error('The HTML report has no report.json object');
+  const files = asArray(report.files)
+    .filter(isObject)
+    .map((file) => ({
+      fileId: file.fileId,
+      fileName: typeof file.fileName === 'string' ? clean(file.fileName) : file.fileName,
+      tests: [],
+      stats: isObject(file.stats) ? pick(file.stats, ['total', 'expected', 'unexpected', 'flaky', 'skipped', 'ok']) : {},
+    }));
+  const sanitizedReport = {
+    metadata: {},
+    startTime: 0,
+    duration: report.duration,
+    files,
+    projectNames: asArray(report.projectNames),
+    stats: isObject(report.stats) ? pick(report.stats, ['total', 'expected', 'unexpected', 'flaky', 'skipped', 'ok']) : {},
+    errors: asArray(report.errors).map((error) => firstLine(clean, isObject(error) ? error.message : error)),
+    options: {},
+    machines: [],
+  };
+  /** @type {{ fileId: string, value: unknown }[]} */
+  const fileEntries = [];
+  for (const [name, value] of entries) {
+    if (name === 'report.json' || !isObject(value)) continue;
+    fileEntries.push({
+      fileId: String(value.fileId),
+      value: {
+        fileId: value.fileId,
+        fileName: typeof value.fileName === 'string' ? clean(value.fileName) : value.fileName,
+        tests: asArray(value.tests).filter(isObject).map((test) => sanitizeHtmlTest(clean, test)),
+      },
+    });
+  }
+  return buildHtmlReport(sanitizedReport, fileEntries);
+}
+
+/**
+ * The decoded entries of an HTML report as one text per entry, for leak and
+ * token scans: base64 hides the content from a scan of the raw file.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function htmlReportEntryTexts(text) {
+  return [...decodeHtmlReport(text)].map(([name, value]) => `${name}\n${JSON.stringify(value, null, 2)}`);
 }
 
 /**

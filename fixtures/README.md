@@ -17,3 +17,21 @@
 Regenerate them with `npm run gen-fixtures` (all scenarios) or `npm run gen-fixtures -- <name>`. Fixtures are generated once and committed; regenerating changes durations, so the golden values in `packages/core/test/golden.test.ts` must be recomputed by hand from the new files, and the golden Markdown, JSON, and annotation files (`packages/core/test/golden/`, `packages/cli/test/golden/`) must be reviewed and updated.
 
 `scripts/test/fixtures.test.mjs` fails if a fixture contains a local path, a host name, a URL, or a test title with a token that the web app's bundle scan forbids.
+
+## Paired JSON and HTML reports
+
+`reports-html/` holds pairs of the same run in both of Playwright's report formats: `<scenario>.json` (the JSON reporter) and `<scenario>.html` (the HTML reporter's `index.html`). Each pair comes from **one** run of `examples/demo` with `--reporter=json,html`, so both files describe the same tests. They back the HTML golden tests and the cross-format parity tests of the core (same verdict, same rules, Markdown byte-identical except the worker-restarts row) and the web app's HTML drop test. The existing `reports/` fixtures are not touched by this set.
+
+The `.html` files are a **minimal shell**: `<!DOCTYPE html>`, an empty page, and Playwright's data block (`<template id="playwrightReportBase64">`, a base64 ZIP archive) appended after `</html>`, as Playwright appends it. Playwright's viewer (its inlined JavaScript and CSS, about 516 KB per file) is third-party code and is not committed. [`scripts/sanitize-fixture.mjs`](../scripts/sanitize-fixture.mjs) decodes the archive, rebuilds every entry from an allow-list (`metadata`, `options`, `machines`, steps, attachments, code frames, and annotation locations are dropped; attempt start times become the epoch), rewrites paths like the JSON sanitizer, and re-zips the entries in the layout Playwright 1.65.1 writes (deflate, flags `0x0800`, spec files first and `report.json` last, contiguous data, no comment).
+
+| Pair | How it was produced | Verdict under the default policy |
+|---|---|---|
+| `healthy` | Default mode | `PASS` |
+| `flaky` | Fixture mode, faults `flaky,fail,skip` | `FAIL` |
+| `empty` | `--grep @no-such-tag --pass-with-no-tests`: the HTML archive holds only `report.json` | `FAIL` |
+| `all-skipped` | Fixture mode, fault `skip`, filtered to the two skipped tests | `FAIL` |
+| `compare-baseline` | Default mode | `PASS` |
+| `compare-pr` | Same suite, fault `slow` with 2.5 s pages | `PASS` alone; `WARN` against `compare-baseline` |
+| `merged` | Faults `flaky,fail,skip`, run as two shards with the blob reporter, then `merge-reports --reporter=json,html` | `FAIL` |
+
+Regenerate them with `npm run gen-html-fixtures` (all pairs) or `npm run gen-html-fixtures -- <name>`; the scenario names and settings are shared with `gen-fixtures.mjs`. Like the JSON fixtures, they are generated once and committed, and the HTML golden values in `packages/core/test/golden-html.test.ts` must then be recomputed. `scripts/test/fixtures.test.mjs` scans the JSON files and the **decoded** HTML entries for local paths, host names, URLs, and forbidden tokens (the raw `.html` text gets only the path checks, because random base64 can spell a short word by chance), checks that every pair holds the same test identities, and checks that sanitizing again changes no decoded entry.
