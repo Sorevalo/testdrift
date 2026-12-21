@@ -1,8 +1,8 @@
 # Metrics
 
-TestDrift computes every metric from one Playwright JSON report (`--reporter=json`), plus an optional baseline report for comparisons. The definitions below are the contract: `@sorevalo/testdrift-core` implements them exactly, and each one has a golden test in `packages/core/test/`.
+TestDrift computes every metric from one Playwright report, plus an optional baseline report for comparisons. The report is the JSON report (`--reporter=json`) or the HTML report (`playwright-report/index.html`); see [Input formats](#input-formats). The definitions below are the contract: `@sorevalo/testdrift-core` implements them exactly, and each one has a golden test in `packages/core/test/`.
 
-A **test** is one spec in one project. Its identity is `spec.id` + `projectName`. An **attempt** is one entry of the test's `results` array; retries add attempts.
+A **test** is one spec in one project. Its identity is `spec.id` + `projectName` (in the HTML report: `testId` + `projectName`, the same value). An **attempt** is one entry of the test's `results` array; retries add attempts.
 
 ## Definitions
 
@@ -19,8 +19,8 @@ A **test** is one spec in one project. Its identity is `spec.id` + `projectName`
 | Flaky in this run | `test.status === 'flaky'`, or more than one attempt with the last one passed. A single report measures retries within one run only. |
 | Skipped without reason | A skipped test where no `skip` / `fixme` annotation on the test or its results has a non-empty trimmed description. |
 | Empty run | `executed === 0` (covers zero tests and all-skipped runs, each with its own message). |
-| Worker load | Sum of latency per `parallelIndex`. Valid for a single unmerged report only, because merged shards reuse indexes. |
-| Worker restarts | Attempts where `workerIndex > parallelIndex`. Playwright replaces a worker after a failing test, so this mostly mirrors failures. Labelled "worker restarts (usually after failures)"; informational only. |
+| Worker load | Sum of latency per `parallelIndex`. Valid for a single unmerged report only, because merged shards reuse indexes. JSON reports only: `null` for HTML reports, which do not record `parallelIndex`. |
+| Worker restarts | Attempts where `workerIndex > parallelIndex`. Playwright replaces a worker after a failing test, so this mostly mirrors failures. Labelled "worker restarts (usually after failures)"; informational only. JSON reports only: `null` for HTML reports, shown as "n/a (not recorded in HTML reports)". |
 | Paths | `\` normalized to `/` before grouping. |
 
 ## Worked examples
@@ -105,6 +105,32 @@ A test fails in worker 1 (slot 1), and its retry runs in a new worker 3 that too
 ### Paths
 
 `tests\cart\a.spec.ts` and `tests/cart/a.spec.ts` are the same file, `tests/cart/a.spec.ts`, for grouping, medians, and outliers.
+
+## Input formats
+
+TestDrift reads two of Playwright's report formats and tells them apart by content, not by file name: a report whose first significant character is `<` and that holds Playwright's data block is an HTML report; everything else is read as JSON. A report and its baseline may use different formats, because test identities are the same in both.
+
+- **JSON report** (`--reporter=json`): every metric above.
+- **HTML report** (`playwright-report/index.html`, the default reporter of `npm init playwright`): TestDrift reads the data block that Playwright appends to `index.html` (a base64 ZIP archive with `report.json` and one entry per spec file). Only the format written by Playwright **1.65.1** is supported; an older or newer container is rejected with "This Playwright HTML report format is not supported (tested with Playwright 1.65.1). Use the JSON reporter: `--reporter=json`." The `data/` folder (attachments, traces) is not needed.
+
+For the same run, both formats give the same tests, statuses, durations, retries, annotations, and stats, so every metric and every policy rule has the same value, **except worker load and worker restarts**: the HTML report does not record `parallelIndex`, so both are `null` for an HTML report. The Markdown shows "n/a (not recorded in HTML reports)" in the worker-restarts row, and the JSON output (`--format json`) writes `"workerLoad": null` and `"workerRestarts": null`. The paired fixtures in `fixtures/reports-html/` check this for single runs, an empty run, an all-skipped run, a compare pair, and a merged (sharded) report.
+
+### Known differences between the two reporters
+
+Playwright's two reporters do not describe every test the same way. TestDrift maps what each format contains and does not try to reconstruct what the other one dropped:
+
+| Case | JSON report | HTML report | Visible in |
+|---|---|---|---|
+| Anonymous `test.describe('')` | the empty title is kept: label `file ›  › test` | the empty title is dropped: label `file › test` | Markdown test labels, and the order of listed tests |
+| A test with the same tag twice | the tag is listed twice | the tag is listed once | the web app's test table only |
+| A `test.fail()` that passed; an interrupted attempt | the raw error, often none | the message Playwright writes: `Expected to fail, but passed.` / `Test was interrupted.` | the web app's test table only |
+
+Tags carry a leading `@` in the HTML report (`@smoke`) and none in the JSON report; TestDrift removes one leading `@`, so both read `smoke`.
+
+### Limitations
+
+- **`onlyFailures`:** an HTML report written with `onlyFailures` (in the reporter config or through `PLAYWRIGHT_HTML_ONLY_FAILURES`) lists only the failing and flaky tests, and its stats count only those. Every count and percentile then describes that subset, and TestDrift cannot detect it, because Playwright does not record the option in the report. The same is true for a JSON report written with `PLAYWRIGHT_JSON_ONLY_FAILURES`.
+- **Size:** every real HTML report holds Playwright's viewer (about 517 KB of inlined JavaScript and CSS) next to the data, so even an empty run's `index.html` is about 517 KB. A policy with `limits.maxReportBytes` below about 520,000 rejects every HTML report with a size error, while the JSON report of the same run may pass. The limit also bounds the unpacked size of the data block.
 
 ## Comparing with a baseline
 
