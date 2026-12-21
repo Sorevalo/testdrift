@@ -2,7 +2,7 @@
 // a ZIP archive written with node:zlib, base64 in the data block of a minimal
 // shell. The writer reports where every header lies, so tests can corrupt one
 // field at a time. Test code only: core itself never uses node:zlib.
-import { crc32 as zlibCrc32, deflateRawSync } from 'node:zlib';
+import { crc32 as zlibCrc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { JsonRecord } from './helpers.js';
 
 export const MARKER = '<template id="playwrightReportBase64">data:application/zip;base64,';
@@ -272,4 +272,26 @@ export function patch(bytes: Uint8Array, writes: readonly (readonly [offset: num
     else view.setUint32(offset, value >>> 0, true);
   }
   return copy;
+}
+
+/**
+ * Decodes an HTML report's entries with Buffer and node:zlib (an independent
+ * reader), in archive order, so tests can change and re-zip them.
+ */
+export function decodeEntries(text: string): ZipInput[] {
+  const start = text.indexOf(MARKER) + MARKER.length;
+  const zip = Buffer.from(text.slice(start, text.indexOf('</template>', start)), 'base64');
+  const eocd = zip.length - 22;
+  const entries: ZipInput[] = [];
+  let central = zip.readUInt32LE(eocd + 16);
+  for (let index = 0; index < zip.readUInt16LE(eocd + 10); index++) {
+    const compressedSize = zip.readUInt32LE(central + 20);
+    const nameLength = zip.readUInt16LE(central + 28);
+    const local = zip.readUInt32LE(central + 42);
+    const name = zip.toString('ascii', central + 46, central + 46 + nameLength);
+    const dataStart = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    entries.push({ name, data: inflateRawSync(zip.subarray(dataStart, dataStart + compressedSize)).toString('utf8') });
+    central += 46 + nameLength + zip.readUInt16LE(central + 30) + zip.readUInt16LE(central + 32);
+  }
+  return entries;
 }
