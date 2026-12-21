@@ -5,7 +5,8 @@
  * outside the monorepo, the way a consumer would, and checks (AGENTS.md §2):
  *
  * 1. `testdrift --help`, `testdrift --version`, and `testdrift check` on two
- *    report fixtures (PASS → exit 0, FAIL → exit 1);
+ *    JSON report fixtures (PASS → exit 0, FAIL → exit 1), an HTML report file,
+ *    and an HTML report directory read through its index.html;
  * 2. linting `.js` specs through an `eslint.config.mjs` and an
  *    `eslint.config.cjs` that load `configs.recommended`, while
  *    typescript-eslint is not installed;
@@ -193,6 +194,9 @@ async function main() {
   writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({ name: 'testdrift-consumer-smoke', version: '0.0.0', private: true }, null, 2)}\n`);
   for (const [file, text] of Object.entries(FILES)) writeFileSync(path.join(dir, file), text);
   for (const name of ['healthy', 'flaky']) copyFileSync(path.join(REPO_ROOT, 'fixtures', 'reports', `${name}.json`), path.join(dir, `${name}.json`));
+  copyFileSync(path.join(REPO_ROOT, 'fixtures', 'reports-html', 'flaky.html'), path.join(dir, 'flaky.html'));
+  mkdirSync(path.join(dir, 'playwright-report'));
+  copyFileSync(path.join(REPO_ROOT, 'fixtures', 'reports-html', 'healthy.html'), path.join(dir, 'playwright-report', 'index.html'));
 
   const installFlags = ['install', '--no-audit', '--no-fund', '--ignore-scripts', `--before=${CUTOFF_EXCLUSIVE}`];
   const install = run('npm', [...installFlags, ...tarballs, String(eslintPin)], dir);
@@ -210,6 +214,14 @@ async function main() {
   check(healthy.status === 0 && healthy.stdout.startsWith('## TestDrift verdict: PASS\n'), 'testdrift check on healthy.json: PASS, exit 0', healthy);
   const flaky = run(testdrift, ['check', '--report', 'flaky.json', '--format', 'json'], dir);
   check(flaky.status === 1 && JSON.parse(flaky.stdout).verdict === 'FAIL', 'testdrift check on flaky.json: FAIL, exit 1', flaky);
+  const flakyHtml = run(testdrift, ['check', '--report', 'flaky.html', '--format', 'json'], dir);
+  check(
+    flakyHtml.status === 1 && JSON.parse(flakyHtml.stdout).verdict === 'FAIL' && JSON.parse(flakyHtml.stdout).metrics.workerRestarts === null,
+    'testdrift check on flaky.html: FAIL, exit 1, no worker restarts',
+    flakyHtml,
+  );
+  const htmlDir = run(testdrift, ['check', '--report', 'playwright-report'], dir);
+  check(htmlDir.status === 0 && htmlDir.stdout.startsWith('## TestDrift verdict: PASS\n'), 'testdrift check on the playwright-report directory: PASS, exit 0', htmlDir);
   const schema = path.join(dir, 'node_modules', ...PUBLISHED_NAMES['packages/cli'].split('/'), 'testdrift.policy.schema.json');
   check(existsSync(schema), 'the CLI package ships testdrift.policy.schema.json');
 
