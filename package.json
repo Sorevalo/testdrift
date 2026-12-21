@@ -29,6 +29,8 @@
     "bench": "tsc -b && node scripts/bench.mjs",
     "demo": "npm run test --workspace examples/demo",
     "check-demo-report": "node packages/cli/dist/cli.js check --report examples/demo/playwright-report/report.json",
+    "check-demo-report-html": "node packages/cli/dist/cli.js check --report examples/demo/playwright-report/html",
+    "check-cross-format": "node scripts/check-cross-format.mjs",
     "check-e2e-report": "node packages/cli/dist/cli.js check --report apps/web/test-results/e2e-report.json",
     "gen-fixtures": "node scripts/gen-fixtures.mjs",
     "gen-html-fixtures": "node scripts/gen-html-fixtures.mjs",

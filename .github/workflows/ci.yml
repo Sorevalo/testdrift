@@ -103,6 +103,16 @@ jobs:
       - name: Gate the demo report with testdrift check
         run: npm run check-demo-report -- --format github
 
+      # The same run's real, unmodified Playwright HTML report (viewer
+      # included), read through its directory, must PASS as well.
+      - name: Gate the demo HTML report with testdrift check
+        run: npm run check-demo-report-html -- --format github
+
+      # Both reports of the run must give the same verdict and Markdown,
+      # except the worker-restarts row that HTML reports do not record.
+      - name: Compare the JSON and HTML reports of the demo run
+        run: npm run check-cross-format
+
   web-e2e:
     name: Web e2e (Chromium)
     runs-on: ubuntu-24.04
