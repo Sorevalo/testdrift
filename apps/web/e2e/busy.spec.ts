@@ -93,7 +93,7 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
 
     // As is: whether the indicator shows depends on the machine, so this run is recorded only.
     await recordBusy(page, 'single-host', 'busy-single');
-    await chooseFile(page, 'Choose JSON file', file);
+    await chooseFile(page, 'Choose report file', file);
     await expect(page.getByTestId('source-label')).toHaveText('Showing: large-report.json');
     const unheld = await busyEvents(page);
     testInfo.annotations.push({
@@ -107,7 +107,7 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
     await expect(page.getByTestId('source-label')).toHaveText('Showing: Flaky sample report');
     await recordBusy(page, 'single-host', 'busy-single');
     const hold = await holdWorker(page, 1500);
-    await chooseFile(page, 'Choose JSON file', file);
+    await chooseFile(page, 'Choose report file', file);
     await expect(page.getByTestId('busy-single')).toHaveText('Analyzing…');
     await expect(page.getByTestId('single-results')).toHaveAttribute('aria-busy', 'true');
     await expect(page.getByTestId('verdict-badge')).toHaveText('FAIL');

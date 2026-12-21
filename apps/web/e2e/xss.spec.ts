@@ -77,7 +77,7 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
 
     await openAnalyzer(page);
     const scriptsBefore = (await injectedMarkup(page)).scripts;
-    await chooseFile(page, 'Choose JSON file', file);
+    await chooseFile(page, 'Choose report file', file);
     await expect(page.getByTestId('source-label')).toHaveText('Showing: hostile.json');
     const table = page.getByRole('table');
     for (const payload of PAYLOADS) await expect(table).toContainText(payload);
@@ -93,8 +93,8 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
     await openAnalyzer(page);
     const scriptsBefore = (await injectedMarkup(page)).scripts;
     await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-    await chooseFile(page, 'Choose baseline JSON', path.join(REPORTS_DIR, 'healthy.json'));
-    await chooseFile(page, 'Choose PR JSON', file);
+    await chooseFile(page, 'Choose baseline report', path.join(REPORTS_DIR, 'healthy.json'));
+    await chooseFile(page, 'Choose PR report', file);
     await expect(page.getByTestId('compare-source')).toHaveText('Showing: healthy.json vs hostile-pr.json');
     // The changed rows of this pair carry the <script> and javascript: payloads.
     await expect(page.getByRole('table')).toContainText(PAYLOADS[1]);

@@ -32,7 +32,7 @@ test.describe('large report', { tag: '@performance' }, () => {
       requestAnimationFrame(tick);
     });
 
-    await chooseFile(page, 'Choose JSON file', file);
+    await chooseFile(page, 'Choose report file', file);
     const busyWhileWorking = await page.getByTestId('single-results').getAttribute('aria-busy');
     // The page reacts to input while the report is on its way.
     const themeSwitch = page.getByRole('switch', { name: 'Night theme' });

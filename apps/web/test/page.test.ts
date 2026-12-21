@@ -208,8 +208,20 @@ describe('index.html', () => {
 
   it('offers comparing a PR with its baseline in the hero', () => {
     const hero = /<section class="hero">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
-    expect(hero.replace(/\s+/g, ' ')).toContain('Drop a Playwright JSON report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict');
+    expect(hero.replace(/\s+/g, ' ')).toContain('Drop a Playwright JSON or HTML report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict');
     expect(hero).toMatch(/<br \/>\s*Nothing is uploaded: this page cannot make network requests\./);
+  });
+
+  it('accepts JSON and HTML reports in every report input, and only JSON for a policy', () => {
+    const acceptOf = (id: string): string | undefined => new RegExp(`<input id="${id}" type="file" accept="([^"]*)"`).exec(html)?.[1];
+    for (const id of ['file-single', 'file-base', 'file-curr']) expect(acceptOf(id)).toBe('.json,application/json,.html,text/html');
+    expect(acceptOf('file-policy')).toBe('.json,application/json');
+  });
+
+  it('names both report formats and calls no report input JSON-only', () => {
+    expect(html).toMatch(/<meta\s+name="description"\s+content="Drop a Playwright JSON or HTML report and get/);
+    expect(html).toContain("<p>Generated with <code>--reporter=json</code>, or the HTML report's <code>index.html</code></p>");
+    expect(html).not.toMatch(/Playwright JSON report|Choose (?:baseline |PR )?JSON/);
   });
 
   it('has a labelled input for every policy field and no default-policy placeholder', () => {

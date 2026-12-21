@@ -17,7 +17,7 @@ test.describe('CLI and web parity', { tag: '@parity' }, () => {
     test(`${name}: same verdict and Markdown as testdrift check`, async ({ page }) => {
       const expected = cliVerdict({ report: path.join(REPORTS_DIR, name) });
       await openAnalyzer(page);
-      await chooseFile(page, 'Choose JSON file', path.join(REPORTS_DIR, name));
+      await chooseFile(page, 'Choose report file', path.join(REPORTS_DIR, name));
       await expect(page.getByTestId('source-label')).toHaveText(`Showing: ${name}`);
       await expect(page.getByTestId('verdict-badge')).toHaveText(expected.verdict);
       await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(expected.markdown);
@@ -32,8 +32,8 @@ test.describe('CLI and web parity', { tag: '@parity' }, () => {
       const expected = cliVerdict({ report: path.join(REPORTS_DIR, current), baseline: path.join(REPORTS_DIR, baseline) });
       await openAnalyzer(page);
       await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-      await chooseFile(page, 'Choose baseline JSON', path.join(REPORTS_DIR, baseline));
-      await chooseFile(page, 'Choose PR JSON', path.join(REPORTS_DIR, current));
+      await chooseFile(page, 'Choose baseline report', path.join(REPORTS_DIR, baseline));
+      await chooseFile(page, 'Choose PR report', path.join(REPORTS_DIR, current));
       await expect(page.getByTestId('compare-source')).toHaveText(`Showing: ${baseline} vs ${current}`);
       await expect(page.getByTestId('compare-badge')).toHaveText(expected.verdict);
       await expect.poll(() => exactText(page.getByTestId('md-compare'))).toBe(expected.markdown);
@@ -53,14 +53,14 @@ test.describe('CLI and web parity', { tag: '@parity' }, () => {
     await openAnalyzer(page);
     await chooseFile(page, 'Import', policyFile);
     await expect(page.getByTestId('policy-source')).toHaveText('Imported from team.policy.json.');
-    await chooseFile(page, 'Choose JSON file', path.join(REPORTS_DIR, 'flaky.json'));
+    await chooseFile(page, 'Choose report file', path.join(REPORTS_DIR, 'flaky.json'));
     await expect(page.getByTestId('source-label')).toHaveText('Showing: flaky.json');
     await expect(page.getByTestId('verdict-badge')).toHaveText(single.verdict);
     await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(single.markdown);
 
     await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-    await chooseFile(page, 'Choose baseline JSON', path.join(REPORTS_DIR, 'compare-baseline.json'));
-    await chooseFile(page, 'Choose PR JSON', path.join(REPORTS_DIR, 'compare-pr.json'));
+    await chooseFile(page, 'Choose baseline report', path.join(REPORTS_DIR, 'compare-baseline.json'));
+    await chooseFile(page, 'Choose PR report', path.join(REPORTS_DIR, 'compare-pr.json'));
     await expect(page.getByTestId('compare-source')).toHaveText('Showing: compare-baseline.json vs compare-pr.json');
     await expect(page.getByTestId('compare-badge')).toHaveText(compared.verdict);
     await expect.poll(() => exactText(page.getByTestId('md-compare'))).toBe(compared.markdown);
