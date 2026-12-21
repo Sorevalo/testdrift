@@ -237,17 +237,11 @@ describe('index.html', () => {
     expect(html).not.toMatch(/\b(price|pricing|free|cost|euro|eur|usd|rsd)\b|€|\$/i);
   });
 
-  it('has the one-line footer with the legal links and a link to the Sorevalo hub', () => {
+  it('has the one-line footer with only the legal links and the contact', () => {
     const footer = /<footer[\s\S]*<\/footer>/.exec(html)?.[0] ?? '';
-    expect([...footer.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
-      '/terms',
-      '/privacy',
-      'mailto:support@sorevalo.com',
-      'https://sorevalo.com',
-    ]);
+    expect([...footer.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/terms', '/privacy', 'mailto:support@sorevalo.com']);
     const legal = /<p class="legal">([\s\S]*?)<\/p>/.exec(footer)?.[1] ?? '';
     expect(legal.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).toBe('© 2026 TestDrift · Terms · Privacy · support@sorevalo.com');
-    expect(footer).toContain('<a class="hub-link" href="https://sorevalo.com">A Sorevalo app</a>');
     expect(footer).not.toMatch(/<button/);
   });
 });

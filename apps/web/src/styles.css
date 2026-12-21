@@ -700,18 +700,12 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* Footer: one line as on the Sorevalo hub, plus a quiet link to the hub. */
+/* Footer: one legal line; it may wrap on narrow screens. */
 .site-footer {
   border-top: 1px solid var(--border);
   padding: 18px 0;
   font-size: 0.8rem;
   color: var(--muted);
-}
-.footer-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px 16px;
 }
 .site-footer p {
   margin: 0;
@@ -721,15 +715,6 @@ textarea {
 }
 .site-footer a {
   color: var(--ink);
-}
-.site-footer a.hub-link {
-  color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.site-footer a.hub-link:hover {
-  color: var(--ink);
-  text-decoration: underline;
 }
 
 /* Static pages: Terms, Privacy, 404 */
@@ -771,10 +756,6 @@ textarea {
 @media (max-width: 640px) {
   .site-footer {
     font-size: 0.75rem;
-  }
-  .footer-inner {
-    flex-direction: column;
-    align-items: flex-start;
   }
   .site-footer .legal {
     white-space: normal;
