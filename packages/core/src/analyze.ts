@@ -3,12 +3,13 @@ import { evaluatePolicy, type Evaluation } from './evaluate.js';
 import { renderMarkdown } from './markdown.js';
 import { computeMetrics, type RunMetrics } from './metrics.js';
 import { DEFAULT_POLICY, parsePolicy, type Policy } from './policy.js';
-import { parsePlaywrightReport, type PlaywrightRun } from './report.js';
+import { parseReport } from './detect.js';
+import type { PlaywrightRun } from './report.js';
 
 export interface AnalyzeInput {
-  /** Playwright `--reporter=json` output of the run to judge. */
+  /** The Playwright JSON (`--reporter=json`) or HTML (`index.html`) report of the run to judge; the format is detected from the content. */
   readonly reportText: string;
-  /** Optional baseline report; enables the compare rules. */
+  /** Optional baseline report, JSON or HTML; enables the compare rules. */
   readonly baselineText?: string | undefined;
   /** Optional policy JSON; omitted values use {@link DEFAULT_POLICY}. */
   readonly policyText?: string | undefined;
@@ -38,7 +39,7 @@ export function analyzeReports(input: AnalyzeInput): Analysis {
   const policy = input.policyText === undefined ? DEFAULT_POLICY : parsePolicy(input.policyText);
   const { maxReportBytes, minSampleForPercentiles } = policy.limits;
   const analyze = (text: string, subject: string): AnalyzedRun => {
-    const run = parsePlaywrightReport(text, { maxReportBytes, subject });
+    const run = parseReport(text, { maxReportBytes, subject });
     return { run, metrics: computeMetrics(run, { minSampleForPercentiles }) };
   };
   const current = analyze(input.reportText, 'report');

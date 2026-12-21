@@ -1,9 +1,11 @@
-// Public API of @sorevalo/testdrift-core: deterministic Playwright JSON report
-// parsing, metrics, policy evaluation, run comparison, Markdown rendering, and
-// a heuristic spec scan. No Node or browser APIs and no runtime dependencies.
+// Public API of @sorevalo/testdrift-core: deterministic Playwright JSON or HTML
+// report parsing, metrics, policy evaluation, run comparison, Markdown
+// rendering, and a heuristic spec scan. No Node or browser APIs and no runtime
+// dependencies.
 export { analyzeReports, type AnalyzeInput, type Analysis, type AnalyzedRun } from './analyze.js';
 export { ANNOTATION_REASON_PATTERN } from './annotation.js';
 export { compareRuns, type CompareOptions, type LatencyChange, type P95Change, type RunComparison } from './compare.js';
+export { detectReportFormat, parseReport } from './detect.js';
 export { ParseError, type ParseErrorDetails, type ParseErrorKind } from './errors.js';
 export {
   MAX_LISTED_TESTS,
@@ -17,6 +19,7 @@ export {
   type Verdict,
 } from './evaluate.js';
 export { formatDuration, formatPercent, formatSignedDuration, formatSignedPercent } from './format.js';
+export { parsePlaywrightHtmlReport } from './html-report.js';
 export { JSON_FORMAT_VERSION, renderJson, toJsonReport, type JsonReport } from './json-output.js';
 export { MAX_LABEL_CHARS, MAX_MARKDOWN_CHARS, escapeMarkdown, renderMarkdown, type MarkdownInput } from './markdown.js';
 export {
@@ -53,6 +56,7 @@ export {
   type AttemptStatus,
   type ParseReportOptions,
   type PlaywrightRun,
+  type ReportFormat,
   type RunStats,
   type Shard,
   type TestCase,
@@ -67,3 +71,4 @@ export {
   type SpecScanResult,
   type SpecScanRule,
 } from './scan.js';
+export { MAX_HTML_REPORT_ENTRIES } from './zip.js';

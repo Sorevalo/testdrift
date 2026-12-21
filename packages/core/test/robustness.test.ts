@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ParseError, analyzeReports, parsePolicy, scanSpecLite } from '../src/index.js';
 import { report, seededRandom, spec, thrown, type JsonRecord } from './helpers.js';
+import { MARKER, SHELL_HEAD, buildZip, htmlFromJsonReport, htmlPartsFromJsonReport, shell, type ZipInput } from './html-helpers.js';
 
 const SAMPLE = readFileSync(new URL('../../../fixtures/reports/flaky.json', import.meta.url), 'utf8');
 
@@ -183,5 +184,85 @@ describe('__proto__ and other special keys', () => {
     expect(analysis.comparison?.added).toHaveLength(3);
     expect(analysis.comparison?.newFailures).toHaveLength(3);
     expect(Object.prototype).not.toHaveProperty('polluted');
+  });
+});
+
+describe('generated malformed HTML reports', () => {
+  const sampleJson = JSON.parse(SAMPLE) as JsonRecord;
+  const parts = htmlPartsFromJsonReport(sampleJson);
+  const valid = htmlFromJsonReport(sampleJson);
+  const zip = buildZip(parts.entries).bytes;
+  const ALLOWED = new Set(['ok', 'container', 'shape', 'syntax', 'size']);
+
+  it('the unmodified sample is accepted', () => {
+    expect(outcome(valid)).toBe('ok');
+  });
+
+  it('turns random bytes and random characters inside the data block into container errors', () => {
+    const random = seededRandom(11);
+    for (let index = 0; index < 300; index++) {
+      const bytes = Uint8Array.from({ length: Math.floor(random() * 400) }, () => Math.floor(random() * 256));
+      expect(outcome(shell(bytes))).toBe('container');
+      const characters = String.fromCharCode(...Array.from({ length: Math.floor(random() * 40) }, () => 0x20 + Math.floor(random() * 0x5e)));
+      expect(outcome(`${SHELL_HEAD}${MARKER}${characters.replaceAll('<', '')}</template>`)).toBe('container');
+    }
+  });
+
+  it('turns bit flips in the archive into a verdict or a ParseError', () => {
+    const random = seededRandom(1951);
+    const kinds = new Set<string>();
+    for (let index = 0; index < 600; index++) {
+      const copy = zip.slice();
+      const flips = 1 + Math.floor(random() * 3);
+      for (let flip = 0; flip < flips; flip++) {
+        const at = Math.floor(random() * copy.length);
+        copy[at] = (copy[at] ?? 0) ^ (1 << Math.floor(random() * 8));
+      }
+      kinds.add(outcome(shell(copy)));
+    }
+    expect(kinds.has('container')).toBe(true);
+    expect([...kinds].every((kind) => ALLOWED.has(kind))).toBe(true);
+  });
+
+  it('turns truncated archives and truncated data blocks into container errors', () => {
+    const random = seededRandom(5);
+    for (let index = 0; index < 100; index++) {
+      expect(outcome(shell(zip.subarray(0, Math.floor(random() * zip.length))))).toBe('container');
+      const cut = valid.indexOf(MARKER) + MARKER.length + Math.floor(random() * 1000);
+      expect(outcome(`${valid.slice(0, cut)}</template>`)).toBe('container');
+    }
+  });
+
+  it('turns mutated entries into a verdict or a shape error', () => {
+    const random = seededRandom(77);
+    const kinds = new Set<string>();
+    for (let index = 0; index < 300; index++) {
+      const which = Math.floor(random() * parts.entries.length);
+      const entries: ZipInput[] = parts.entries.map((entry, position) =>
+        position === which ? { name: entry.name, data: JSON.stringify(mutate(random, JSON.parse(String(entry.data)))) } : entry,
+      );
+      kinds.add(outcome(shell(buildZip(entries).bytes)));
+    }
+    expect(kinds.has('shape')).toBe(true);
+    expect(kinds.has('ok')).toBe(true);
+    expect([...kinds].every((kind) => kind === 'ok' || kind === 'shape')).toBe(true);
+  });
+
+  it('handles deep nesting inside an entry without a stack overflow', () => {
+    const depth = 50_000;
+    const nested = `${'['.repeat(depth)}${']'.repeat(depth)}`;
+    const withExtra = (data: string, field: string): string => data.replace(/^\{/, `{"${field}":${nested},`);
+    const ignored = parts.entries.map((entry) => (entry.name === 'report.json' ? { ...entry, data: withExtra(String(entry.data), 'extra') } : entry));
+    expect(outcome(shell(buildZip(ignored).bytes))).toBe('ok');
+    const required = parts.entries.map((entry, position) => (position === 0 ? { ...entry, data: String(entry.data).replace(/"tests":\[/, `"tests":[${nested},`) } : entry));
+    expect(outcome(shell(buildZip(required).bytes))).toBe('shape');
+  });
+
+  it('accepts a 2 MB title inside an entry and cuts it in the Markdown', () => {
+    const title = 'x'.repeat(2 * 1024 * 1024);
+    const text = htmlFromJsonReport(report([spec({ title, status: 'unexpected', results: [{ status: 'failed' }] })]));
+    const analysis = analyzeReports({ reportText: text });
+    expect(analysis.evaluation.verdict).toBe('FAIL');
+    expect(analysis.markdown.length).toBeLessThan(5000);
   });
 });

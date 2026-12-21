@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_POLICY, JSON_FORMAT_VERSION, analyzeReports, renderJson, toJsonReport } from '../src/index.js';
 import { report, spec } from './helpers.js';
+import { htmlFromJsonReport } from './html-helpers.js';
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../../fixtures/reports/${name}.json`, import.meta.url), 'utf8');
@@ -33,6 +34,18 @@ describe('renderJson', () => {
     const first = renderJson(analyzeReports({ reportText: fixture('flaky') }));
     expect(renderJson(analyzeReports({ reportText: fixture('flaky') }))).toBe(first);
     expect(first.endsWith('}\n')).toBe(true);
+  });
+
+  it('writes null worker metrics for an HTML report, still as format version 1', () => {
+    const json = report([spec({ results: [{ workerIndex: 3, parallelIndex: 1 }] })]);
+    const fromHtml = renderJson(analyzeReports({ reportText: htmlFromJsonReport(json) }));
+    const parsed = JSON.parse(fromHtml) as { formatVersion: number; metrics: Record<string, unknown> };
+    expect(parsed.formatVersion).toBe(1);
+    expect(parsed.metrics).toMatchObject({ workerLoad: null, workerRestarts: null });
+    expect(fromHtml).toContain('"workerLoad": null,');
+    expect(fromHtml).toContain('"workerRestarts": null,');
+    const fromJson = JSON.parse(renderJson(analyzeReports({ reportText: JSON.stringify(json) }))) as { metrics: Record<string, unknown> };
+    expect(fromJson.metrics).toMatchObject({ workerLoad: [{ parallelIndex: 1, latencyMs: 100, tests: 1 }], workerRestarts: 1 });
   });
 
   it('keeps untrusted titles intact as JSON strings', () => {
