@@ -12,9 +12,8 @@ const CHUNK_UNITS = 8192;
  */
 export function decodeUtf8Strict(bytes: Uint8Array, fail: Fail): string {
   const parts: string[] = [];
-  // One spare slot: a surrogate pair may start in the last slot of a chunk.
-  const units = new Uint16Array(CHUNK_UNITS + 1);
-  let count = 0;
+  // A plain array: spreading it into String.fromCharCode is much faster than spreading a typed array.
+  const units: number[] = [];
   let index = 0;
   const length = bytes.length;
   const invalid = (at: number): never => fail(`invalid UTF-8 at byte ${String(at)}`);
@@ -55,16 +54,15 @@ export function decodeUtf8Strict(bytes: Uint8Array, fail: Fail): string {
     }
     if (codePoint >= 0x10000) {
       const offset = codePoint - 0x10000;
-      units[count++] = 0xd800 | (offset >>> 10);
-      units[count++] = 0xdc00 | (offset & 0x3ff);
+      units.push(0xd800 | (offset >>> 10), 0xdc00 | (offset & 0x3ff));
     } else {
-      units[count++] = codePoint;
+      units.push(codePoint);
     }
-    if (count >= CHUNK_UNITS) {
-      parts.push(String.fromCharCode(...units.subarray(0, count)));
-      count = 0;
+    if (units.length >= CHUNK_UNITS) {
+      parts.push(String.fromCharCode(...units));
+      units.length = 0;
     }
   }
-  if (count > 0) parts.push(String.fromCharCode(...units.subarray(0, count)));
+  if (units.length > 0) parts.push(String.fromCharCode(...units));
   return parts.join('');
 }
