@@ -293,6 +293,8 @@ export function readRunInfo(
   const ci = details && isJsonObject(metadata) ? getOwn(metadata, 'ci') : undefined;
   return {
     ...base,
+    // Zero is what a cleaned report has in place of a start time.
+    startMs: base.startMs !== null && base.startMs > 0 ? base.startMs : null,
     workers: typeof actual === 'number' && Number.isInteger(actual) && actual > 0 ? actual : base.workers,
     branch: textOf(ci, 'branch') ?? textOf(git, 'branch'),
     commit: (textOf(git, 'hash') ?? textOf(ci, 'commitHash') ?? textOf(git, 'shortHash'))?.slice(0, 7) ?? null,

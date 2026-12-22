@@ -21,10 +21,12 @@ interface Group {
 function belongs(group: Group, run: PlaywrightRun, keys: ReadonlySet<string>): boolean {
   const [first] = group.runs;
   if (first === undefined) return false;
-  const [start, other] = [first.info.startMs, run.info.startMs];
-  if (start === null || other === null || Math.abs(other - start) > MAX_START_GAP_MS) return false;
+  const [split, otherSplit] = [first.shard?.total, run.shard?.total];
+  const numbered = split !== undefined && otherSplit !== undefined;
   // Two numbered shards must come from the same split.
-  if (first.shard !== null && run.shard !== null && first.shard.total !== run.shard.total) return false;
+  if (numbered && split !== otherSplit) return false;
+  const [start, other] = [first.info.startMs, run.info.startMs];
+  if (start === null || other === null ? !numbered : Math.abs(other - start) > MAX_START_GAP_MS) return false;
   for (const key of keys) if (group.keys.has(key)) return false;
   return true;
 }

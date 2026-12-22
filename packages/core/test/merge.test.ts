@@ -67,8 +67,10 @@ describe('which reports are one run', () => {
   it('nothing that started hours apart, comes from another split, or has no start time', () => {
     expect(groupReports([runAt(0, [a]), runAt(7 * 60, [b])])).toHaveLength(2);
     expect(groupReports([runAt(0, [a], { shard: [1, 2] }), runAt(0, [b], { shard: [2, 3] })])).toHaveLength(2);
-    const timeless = (entry: JsonRecord): PlaywrightRun => readPlaywrightReport(report([entry], { stats: { duration: 1, expected: 1, skipped: 0, unexpected: 0, flaky: 0 } }));
+    const timeless = (entry: JsonRecord, shard: unknown = null): PlaywrightRun => readPlaywrightReport(report([entry], { config: { shard }, stats: { duration: 1, expected: 1, skipped: 0, unexpected: 0, flaky: 0 } }));
     expect(groupReports([timeless(a), timeless(b)])).toHaveLength(2);
+    // Numbered shards need no time to be recognized.
+    expect(groupReports([timeless(a, { current: 1, total: 2 }), timeless(b, { current: 2, total: 2 })])).toHaveLength(1);
   });
 
   it('an empty report stays on its own, so its verdict is not hidden, unless it is a numbered shard', () => {
