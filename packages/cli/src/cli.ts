@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The `testdrift` executable: wires runCli to the process. Exit codes are
 // set through process.exitCode, so buffered output is flushed before exit.
+import { openInBrowser } from './open.js';
 import { EXIT_ERROR, runCli } from './run.js';
 
 /** Writes to a stream and waits for the write; a reader that went away (EPIPE) is not an error. */
@@ -24,8 +25,10 @@ try {
     stdin: () => process.stdin,
     stdinIsTTY: process.stdin.isTTY,
     stderrIsTTY: process.stderr.isTTY,
+    stdoutIsTTY: process.stdout.isTTY,
     writeStdout: writer(process.stdout),
     writeStderr: writer(process.stderr),
+    openFile: openInBrowser,
   });
 } catch (error) {
   // A bug, not a verdict: exit with 2 so CI does not read it as FAIL or PASS.

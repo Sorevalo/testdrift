@@ -85,6 +85,8 @@ export interface SyntheticTest {
   /** Playwright test status: expected, unexpected, flaky, or skipped. */
   readonly status?: string;
   readonly durationMs?: number;
+  /** Attachments of the attempt, in an HTML report. */
+  readonly attachments?: readonly { readonly name: string; readonly contentType: string; readonly path: string }[];
 }
 
 function resultStatusOf(status: string): string {
@@ -195,7 +197,7 @@ export function syntheticHtmlReport(tests: readonly SyntheticTest[]): string {
       path: [],
       ok: status !== 'unexpected',
       results: [
-        { duration, startTime: '2026-01-01T00:00:00.000Z', retry: 0, steps: [], errors: [], status: resultStatusOf(status), annotations: [], attachments: [], workerIndex: 0 },
+        { duration, startTime: '2026-01-01T00:00:00.000Z', retry: 0, steps: [], errors: [], status: resultStatusOf(status), annotations: [], attachments: test.attachments ?? [], workerIndex: 0 },
       ],
     });
     byFile.set(file, fileTests);

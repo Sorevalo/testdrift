@@ -1,7 +1,7 @@
 // The built executable (dist/cli.js) as a separate process, and the package
-// contract: shebang, real streams and exit codes, the shipped policy schema,
-// and runtime imports limited to core and a few Node.js file APIs (no network,
-// no child processes, so no ESLint).
+// contract: shebang, real streams and exit codes, the shipped policy schema and
+// viewer, and runtime imports limited to core and a few Node.js APIs: no
+// network, and no other program except the browser on request (open.ts).
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -49,7 +49,7 @@ describe('dist/cli.js', () => {
   });
 
   it('exits with 2 on usage and file errors', () => {
-    expect(cli(['check'])).toMatchObject({ status: 2, stdout: '' });
+    expect(cli(['check', '--unknown'])).toMatchObject({ status: 2, stdout: '' });
     expect(cli(['check', '--report', 'missing.json'])).toEqual({
       status: 2,
       stdout: '',
@@ -79,7 +79,7 @@ describe('dist/cli.js', () => {
 
 describe('package contract', () => {
   it('ships and exports the policy schema', () => {
-    expect(packageJson.files).toEqual(['dist', 'README.md', 'LICENSE', 'testdrift.policy.schema.json']);
+    expect(packageJson.files).toEqual(['dist', 'viewer', 'README.md', 'LICENSE', 'testdrift.policy.schema.json']);
     expect(packageJson.exports['./testdrift.policy.schema.json']).toBe('./testdrift.policy.schema.json');
     expect(readFileSync(path.join(PACKAGE_DIR, 'testdrift.policy.schema.json'), 'utf8')).toBe(
       readFileSync(path.join(REPO_ROOT, 'testdrift.policy.schema.json'), 'utf8'),
@@ -90,18 +90,26 @@ describe('package contract', () => {
     expect(Object.keys(packageJson.dependencies)).toEqual(['@sorevalo/testdrift-core']);
   });
 
-  it('imports only the core, relative modules, and Node.js file and path APIs', () => {
-    const allowed = new Set(['@sorevalo/testdrift-core', 'node:fs/promises', 'node:path']);
+  it('exports the reporter, which Playwright can load', async () => {
+    expect(packageJson.exports['./reporter']).toEqual({ types: './dist/reporter.d.ts', default: './dist/reporter.js' });
+    const module = (await import('testdrift/reporter')) as { default: unknown };
+    expect(typeof module.default).toBe('function');
+  });
+
+  it('imports only the core, relative modules, and Node.js APIs without network access', () => {
+    const allowed = new Set(['@sorevalo/testdrift-core', 'node:crypto', 'node:fs/promises', 'node:path', 'node:zlib']);
     const sourceDir = path.join(PACKAGE_DIR, 'src');
-    const files = readdirSync(sourceDir).filter((file) => file.endsWith('.ts'));
+    const files = readdirSync(sourceDir, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts'));
     let count = 0;
     for (const file of files) {
       const text = readFileSync(path.join(sourceDir, file), 'utf8');
       expect(text, `${file} uses a dynamic import or require`).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
+      expect(text, `${file} opens a connection`).not.toMatch(/\bfetch\s*\(|\bWebSocket\b/);
       for (const match of text.matchAll(/^(?:import|export)\b[^;]*? from '([^']+)';$/gmu)) {
         const specifier = match[1] ?? '';
         count++;
-        if (specifier.startsWith('./')) continue;
+        if (specifier.startsWith('./') || specifier.startsWith('../')) continue;
+        if (file === 'open.ts' && specifier === 'node:child_process') continue;
         expect(allowed.has(specifier), `${file} imports ${specifier}`).toBe(true);
       }
     }
