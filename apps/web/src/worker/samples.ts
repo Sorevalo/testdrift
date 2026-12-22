@@ -1,19 +1,25 @@
-// The bundled sample reports: sanitized real fixtures from fixtures/reports/,
-// imported as text at build time and never fetched (AGENTS.md §8). The Worker
-// parses them with core exactly like a picked file.
+// The bundled examples: sanitized real reports, imported as text at build
+// time and never fetched (AGENTS.md §8). The Worker reads them with core
+// exactly like a picked file.
 import type { SampleName } from '../protocol.js';
-import compareBaseline from '../../../../fixtures/reports/compare-baseline.json?raw';
-import comparePr from '../../../../fixtures/reports/compare-pr.json?raw';
 import empty from '../../../../fixtures/reports/empty.json?raw';
-import flaky from '../../../../fixtures/reports/flaky.json?raw';
 import healthy from '../../../../fixtures/reports/healthy.json?raw';
 import slow from '../../../../fixtures/reports/slow.json?raw';
+import brokenBaseline from '../../../../fixtures/showcase/baseline.html?raw';
+import brokenHistory from '../../../../fixtures/showcase/history.json?raw';
+import broken from '../../../../fixtures/showcase/index.html?raw';
 
-export const SAMPLE_TEXTS: Readonly<Record<SampleName, string>> = {
-  healthy,
-  flaky,
-  slow,
-  empty,
-  'compare-baseline': compareBaseline,
-  'compare-pr': comparePr,
+export interface Sample {
+  /** Shown as the title of the report. */
+  readonly name: string;
+  readonly report: string;
+  readonly baseline?: { readonly name: string; readonly report: string };
+  readonly history?: string;
+}
+
+export const SAMPLES: Readonly<Record<SampleName, Sample>> = {
+  broken: { name: 'Demo shop, nightly 9', report: broken, baseline: { name: 'nightly 1', report: brokenBaseline }, history: brokenHistory },
+  healthy: { name: 'Demo shop, all passed', report: healthy },
+  slow: { name: 'Demo shop, two slow pages', report: slow },
+  empty: { name: 'Demo shop, nothing ran', report: empty },
 };

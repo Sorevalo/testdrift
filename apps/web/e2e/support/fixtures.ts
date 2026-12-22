@@ -1,10 +1,12 @@
-// Shared e2e fixtures and helpers. The `guard` fixture runs in every test: it
+// Shared e2e fixtures and helpers for the web app and for the page that the
+// CLI writes. The `guard` fixture runs in every test: it
 // records console errors and warnings, uncaught page errors, dialogs,
 // Content-Security-Policy violations, and requests that leave the page's
 // origin or open a connection, and fails the test if any of them happened.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 
 export { expect };
@@ -13,6 +15,8 @@ export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..
 export const REPORTS_DIR = path.join(REPO_ROOT, 'fixtures', 'reports');
 /** Paired JSON and HTML reports of the same runs (Playwright's HTML reporter output, minimal shell). */
 export const HTML_REPORTS_DIR = path.join(REPO_ROOT, 'fixtures', 'reports-html');
+/** A real run with several problems, screenshots, a baseline, and a history. */
+export const SHOWCASE_DIR = path.join(REPO_ROOT, 'fixtures', 'showcase');
 const CLI = path.join(REPO_ROOT, 'packages', 'cli', 'dist', 'cli.js');
 
 /** Request types that open a connection from script; the CSP forbids all of them. */
@@ -52,7 +56,8 @@ export const test = base.extend<{ guard: Guard }>({
       page.on('request', (request) => {
         const url = request.url();
         requests.push(url);
-        if (new URL(url).origin !== origin) problems.push(`request to another origin: ${url}`);
+        // A page from disk may only load files next to it; `file:` has the origin "null".
+        if (new URL(url).origin !== (url.startsWith('file:') ? 'null' : origin)) problems.push(`request to another origin: ${url}`);
         if (CONNECTION_TYPES.has(request.resourceType())) problems.push(`${request.resourceType()} request: ${url}`);
       });
       await use({
@@ -119,18 +124,62 @@ export function cliVerdict(options: { report: string; baseline?: string; policy?
   return { verdict: parsed.verdict, markdown: markdown.stdout };
 }
 
-/** Opens the analyzer and waits until the initial sample is judged and the policy editor is ready. */
-export async function openAnalyzer(page: Page): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByTestId('source-label')).toHaveText('Showing: Flaky sample report');
-  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled();
+/** The title of the open report. */
+export function reportTitle(page: Page, name: string): Locator {
+  return page.getByRole('heading', { level: 1, name, exact: true });
 }
 
-/** Picks a file through a button that opens the browser's file chooser. */
-export async function chooseFile(page: Page, buttonName: string, file: string | { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+/** Opens the analyzer and waits until the example is judged and the policy is ready. */
+export async function openAnalyzer(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(reportTitle(page, 'Demo shop, nightly 9')).toBeVisible();
+  await expect(page.getByTestId('export-policy')).toBeEnabled();
+}
+
+type Upload = string | string[] | { name: string; mimeType: string; buffer: Buffer };
+
+/** Picks files, or a folder, through a button that opens the browser's file chooser. */
+export async function chooseFile(page: Page, buttonName: string, file: Upload): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: buttonName, exact: true }).click();
   await (await chooser).setFiles(file);
+}
+
+/** Opens a report of one's own and waits until it is on screen under `name`. */
+export async function openReport(page: Page, file: Upload, name: string): Promise<void> {
+  await chooseFile(page, 'Choose files', file);
+  await expect(reportTitle(page, name)).toBeVisible();
+}
+
+/** Shows one of the views of the report. */
+export async function showView(page: Page, name: 'Overview' | 'Tests' | 'Timeline' | 'Changes' | 'History'): Promise<void> {
+  await page.getByRole('tab', { name }).click();
+}
+
+/** Compares the open report with another one. */
+export async function chooseBaseline(page: Page, file: Upload, name: string): Promise<void> {
+  await showView(page, 'Changes');
+  await chooseFile(page, 'Choose the other report', file);
+  await expect(page.getByTestId('baseline-label')).toHaveText(`compared with ${name}`);
+  await showView(page, 'Overview');
+}
+
+export const THEMES = ['Night', 'Day'] as const;
+export type ThemeName = (typeof THEMES)[number];
+
+export async function useTheme(page: Page, theme: ThemeName): Promise<void> {
+  const themeSwitch = page.getByRole('switch', { name: 'Night theme' });
+  const night = (await themeSwitch.getAttribute('aria-checked')) === 'true';
+  if (night !== (theme === 'Night')) await themeSwitch.click();
+  await expect(themeSwitch).toHaveAttribute('aria-checked', String(theme === 'Night'));
+}
+
+/** What axe-core calls serious or critical, one line per rule. */
+export async function seriousViolations(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).analyze();
+  return results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${violation.id} (${String(violation.impact)}): ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`);
 }
 
 /**
@@ -140,6 +189,12 @@ export async function chooseFile(page: Page, buttonName: string, file: string | 
  * is `application/json` unless given, for example `text/html`.
  */
 export async function dropFile(page: Page, zone: Locator, fileName: string, text: string, mimeType = 'application/json'): Promise<void> {
+  const dataTransfer = await dragOver(page, zone, fileName, text, mimeType);
+  await zone.dispatchEvent('drop', { dataTransfer });
+}
+
+/** The part of a drag before the file is let go. */
+export async function dragOver(page: Page, zone: Locator, fileName: string, text: string, mimeType = 'application/json') {
   const dataTransfer = await page.evaluateHandle(
     ([name, content, type]) => {
       const transfer = new DataTransfer();
@@ -150,7 +205,7 @@ export async function dropFile(page: Page, zone: Locator, fileName: string, text
   );
   await zone.dispatchEvent('dragenter', { dataTransfer });
   await zone.dispatchEvent('dragover', { dataTransfer });
-  await zone.dispatchEvent('drop', { dataTransfer });
+  return dataTransfer;
 }
 
 /**

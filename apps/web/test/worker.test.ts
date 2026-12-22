@@ -1,431 +1,423 @@
-// The Worker side of the web app: request handling, the size guards, errors,
-// and the views built from core. Runs in Node; the same modules run in the
-// browser Worker.
-import { readFileSync } from 'node:fs';
-import { DEFAULT_POLICY, MAX_POLICY_CHARS, POLICY_SCHEMA, analyzeReports, parsePolicy } from '@sorevalo/testdrift-core';
+// The Worker side of the web app: what a drop may contain, the open report,
+// its baseline and history, the policy, and errors. Runs in Node; the same
+// modules run in the browser Worker.
+import { DEFAULT_POLICY, MAX_POLICY_CHARS, POLICY_SCHEMA, analyzeReports, parsePolicy, type ReportModel } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_NAMES, type InputFile, type SampleName, type WorkerRequest, type WorkerResponse } from '../src/protocol.js';
-import { buildCompareView } from '../src/worker/compare-view.js';
-import { MAX_POLICY_BYTES, handleRequest, policyFileText } from '../src/worker/handle.js';
-import { SAMPLE_TEXTS } from '../src/worker/samples.js';
-import { buildView } from '../src/worker/view.js';
+import { buildHtmlReport, decodeHtmlReport } from '../../../scripts/lib/html-report.mjs';
+import { SAMPLE_NAMES, type InputFile, type SampleName, type WorkerResponse } from '../src/protocol.js';
+import { NOTHING_FOUND } from '../src/worker/find.js';
+import { MAX_POLICY_BYTES, policyFileText } from '../src/worker/handle.js';
+import { expectType, fixture, fixtureBytes, inputFile, showcaseFolder, startWorker, unreadableFile } from './helpers.js';
+import { zipOf } from './zip.js';
 
-const context = { samples: SAMPLE_TEXTS };
+type Ask = ReturnType<typeof startWorker>;
 
-function fixtureText(name: string): string {
-  return readFileSync(new URL(`../../../fixtures/reports/${name}.json`, import.meta.url), 'utf8');
+const files = (...list: InputFile[]) => ({ kind: 'files', files: list }) as const;
+const open = (ask: Ask, list: InputFile[], policyText: string | null = null): Promise<WorkerResponse> => ask({ type: 'open', input: files(...list), policyText });
+const opened = async (ask: Ask, list: InputFile[], policyText: string | null = null) => expectType(await open(ask, list, policyText), 'report');
+const problemOf = async (response: Promise<WorkerResponse>) => expectType(await response, 'error').error;
+
+/** A JSON report with a start time, a shard, and one test per title; `!` marks a failure. */
+function report(options: { titles: readonly string[]; startTime?: string; shard?: readonly [number, number]; attachment?: string }): string {
+  const { titles, startTime, shard, attachment } = options;
+  const attachments = attachment === undefined ? [] : [{ name: 'screenshot', contentType: 'image/png', path: attachment }];
+  return JSON.stringify({
+    config: { shard: shard === undefined ? null : { current: shard[0], total: shard[1] }, workers: 2 },
+    suites: [
+      {
+        title: 'a.spec.ts',
+        file: 'a.spec.ts',
+        specs: titles.map((name) => {
+          const failed = name.endsWith('!');
+          const title = name.replace('!', '');
+          const result = { workerIndex: 0, parallelIndex: 0, status: failed ? 'failed' : 'passed', duration: 100, retry: 0, attachments, ...(failed ? { errors: [{ message: 'Error: nope' }] } : {}) };
+          return { title, tags: [], id: `id-${title}`, file: 'a.spec.ts', line: 3, column: 1, tests: [{ projectName: 'chromium', status: failed ? 'unexpected' : 'expected', annotations: [], results: [result] }] };
+        }),
+      },
+    ],
+    errors: [],
+    stats: { ...(startTime === undefined ? {} : { startTime }), duration: 1000, expected: 0, skipped: 0, unexpected: 0, flaky: 0 },
+  });
 }
 
-function coreGoldenMarkdown(name: string): string {
-  return readFileSync(new URL(`../../../packages/core/test/golden/${name}.md`, import.meta.url), 'utf8');
-}
+const day = (number: number, hour = 8): string => `2026-03-0${String(number)}T0${String(hour)}:00:00.000Z`;
+const titlesOf = (model: ReportModel): string[] => model.tests.map((test) => test.title);
 
-function htmlPairText(name: string): string {
-  return readFileSync(new URL(`../../../fixtures/reports-html/${name}`, import.meta.url), 'utf8');
-}
+describe('bundled examples', () => {
+  const verdicts: Record<SampleName, string> = { broken: 'FAIL', healthy: 'PASS', slow: 'WARN', empty: 'FAIL' };
 
-function fileOf(text: string, name = 'report.json', size = new TextEncoder().encode(text).byteLength): InputFile {
-  return { name, size, text: () => Promise.resolve(text) };
-}
-
-/** A file whose size is above a limit; reading it fails the test. */
-function unreadableFile(name: string, size: number): InputFile {
-  return {
-    name,
-    size,
-    text: () => {
-      throw new Error(`${name} must not be read`);
-    },
-  };
-}
-
-function handle(request: WorkerRequest): Promise<WorkerResponse> {
-  return handleRequest(request, context);
-}
-
-function expectType<T extends WorkerResponse['type']>(response: WorkerResponse, type: T): Extract<WorkerResponse, { type: T }> {
-  if (response.type !== type) throw new Error(`expected a ${type} response, got ${JSON.stringify(response)}`);
-  return response as Extract<WorkerResponse, { type: T }>;
-}
-
-function analyzeSample(sample: SampleName, policyText: string | null = null): Promise<WorkerResponse> {
-  return handle({ type: 'analyze', requestId: 1, report: { kind: 'sample', sample }, policyText });
-}
-
-function analyzeFile(file: InputFile, policyText: string | null = null): Promise<WorkerResponse> {
-  return handle({ type: 'analyze', requestId: 1, report: { kind: 'file', file }, policyText });
-}
-
-describe('bundled samples', () => {
-  const expected: Record<SampleName, 'PASS' | 'WARN' | 'FAIL'> = {
-    healthy: 'PASS',
-    flaky: 'FAIL',
-    slow: 'WARN',
-    empty: 'FAIL',
-    'compare-baseline': 'PASS',
-    'compare-pr': 'PASS',
-  };
-
-  it('are the committed fixtures, byte for byte', () => {
-    for (const name of SAMPLE_NAMES) expect(SAMPLE_TEXTS[name]).toBe(fixtureText(name));
+  it.each(SAMPLE_NAMES)('%s shows its verdict under the default policy', async (sample) => {
+    const response = expectType(await startWorker()({ type: 'open', input: { kind: 'sample', sample }, policyText: null }), 'report');
+    expect(response.model.verdict).toBe(verdicts[sample]);
+    expect(response.sources.sample).toBe(sample);
+    expect(response.model.title).toBe(response.sources.current);
   });
 
-  it.each(SAMPLE_NAMES)('%s gets its documented verdict under the default policy', async (sample) => {
-    const response = expectType(await handle({ type: 'analyze', requestId: 7, report: { kind: 'sample', sample }, policyText: null }), 'analysis');
-    expect(response.requestId).toBe(7);
-    expect(response.source).toEqual({ kind: 'sample', name: sample });
-    expect(response.view.verdict).toBe(expected[sample]);
-  });
-
-  it.each(SAMPLE_NAMES)('%s renders the same PR Markdown as core and the CLI', async (sample) => {
-    expect(expectType(await analyzeSample(sample), 'analysis').view.markdown).toBe(coreGoldenMarkdown(sample));
-  });
-
-  it('a picked file gives the same view as the bundled sample', async () => {
-    const fromSample = expectType(await analyzeSample('flaky'), 'analysis');
-    const fromFile = expectType(await analyzeFile(fileOf(fixtureText('flaky'), 'flaky.json')), 'analysis');
-    expect(fromFile.view).toEqual(fromSample.view);
-    expect(fromFile.source).toEqual({ kind: 'file', name: 'flaky.json' });
+  it('the broken run fills every view and has a screenshot for its failures', async () => {
+    const ask = startWorker();
+    const { model, sources, report: id } = expectType(await ask({ type: 'open', input: { kind: 'sample', sample: 'broken' }, policyText: null }), 'report');
+    expect(sources.baseline).toBe('nightly 1');
+    expect(model.problems.length).toBeGreaterThan(3);
+    expect(model.timeline?.lanes).toBeGreaterThan(1);
+    expect(model.changes?.rows.length).toBeGreaterThan(5);
+    expect(model.history?.runs.map((run) => run.label)).toEqual(Array.from({ length: 9 }, (_, index) => `nightly ${String(index + 1)}`));
+    const failed = model.tests.findIndex((test) => test.status === 'failed');
+    const { details } = expectType(await ask({ type: 'details', report: id, test: failed }), 'details');
+    expect(details.id).toBe(model.tests[failed]?.id);
+    expect(details.attempts.flatMap((attempt) => attempt.attachments).map((attachment) => attachment.path)).toEqual([expect.stringMatching(/^data\/[0-9a-f]{40}\.png$/)]);
   });
 });
 
-describe('policy in analyses', () => {
-  const relaxed = JSON.stringify({
-    version: 1,
-    failOn: { failedTests: 1, skippedWithoutReason: 1 },
-    warnOn: { flakyTests: 1, retriedShare: 0.5 },
-  });
-
-  it('judges with the editor policy exactly like core with the same policy file', async () => {
-    const response = expectType(await analyzeSample('flaky', relaxed), 'analysis');
-    expect(response.view.verdict).toBe('PASS');
-    expect(response.view).toEqual(buildView(analyzeReports({ reportText: fixtureText('flaky'), policyText: relaxed })));
-  });
-
-  it('a JSON text of the default policy gives the same view as no policy', async () => {
-    const withText = expectType(await analyzeSample('slow', JSON.stringify(DEFAULT_POLICY)), 'analysis');
-    expect(withText.view).toEqual(expectType(await analyzeSample('slow'), 'analysis').view);
-  });
-
-  it('applies the policy size limit to a file before reading it', async () => {
-    const policyText = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
-    const response = expectType(await analyzeFile(unreadableFile('big.json', 101), policyText), 'error');
-    expect(response.error).toEqual({ kind: 'size', path: '$', message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).', entry: null });
-  });
-
-  it('rejects an invalid policy with its JSON path', async () => {
-    const response = expectType(await analyzeSample('healthy', '{"version":1,"warnOn":{"retriedShare":1.5}}'), 'error');
-    expect(response.error).toEqual({
-      kind: 'policy',
-      path: '$.warnOn.retriedShare',
-      message: 'Invalid policy at $.warnOn.retriedShare: expected a number from 0 to 1, found 1.5.',
-      entry: null,
-    });
-  });
-});
-
-describe('inline errors', () => {
-  it('rejects an oversized file from its size, before reading it', async () => {
-    const size = DEFAULT_POLICY.limits.maxReportBytes + 1;
-    const response = expectType(await handle({ type: 'analyze', requestId: 3, report: { kind: 'file', file: unreadableFile('huge.json', size) }, policyText: null }), 'error');
-    expect(response.requestId).toBe(3);
-    expect(response.error).toEqual({
-      kind: 'size',
-      path: '$',
-      message: `The report file is ${String(size)} bytes, above limits.maxReportBytes (${String(DEFAULT_POLICY.limits.maxReportBytes)} bytes).`,
-      entry: null,
-    });
-  });
-
-  it('accepts a file exactly at the limit', async () => {
-    const file = fileOf(fixtureText('healthy'), 'at-limit.json', DEFAULT_POLICY.limits.maxReportBytes);
-    expect(expectType(await analyzeFile(file), 'analysis').view.verdict).toBe('PASS');
-  });
-
-  it('shows a JSON syntax error with core message and path', async () => {
-    const response = expectType(await analyzeFile(fileOf('{"suites": [')), 'error');
-    expect(response.error.kind).toBe('syntax');
-    expect(response.error.path).toBe('$');
-    expect(response.error.message).toMatch(/line 1/);
-  });
-
-  it('shows a shape error with the exact JSON path', async () => {
-    const report = JSON.parse(fixtureText('healthy')) as { stats: { duration: unknown } };
-    report.stats.duration = 'long';
-    const response = expectType(await analyzeFile(fileOf(JSON.stringify(report))), 'error');
-    expect(response.error).toEqual({
-      kind: 'shape',
-      path: '$.stats.duration',
-      message: 'Invalid report at $.stats.duration: expected a finite number, found a string.',
-      entry: null,
-    });
-  });
-
-  it('turns an unexpected failure into an internal error instead of throwing', async () => {
-    const file: InputFile = { name: 'broken.json', size: 10, text: () => Promise.reject(new Error('read failed')) };
-    const response = expectType(await analyzeFile(file), 'error');
-    expect(response.error).toEqual({ kind: 'internal', path: '$', message: 'Unexpected error: read failed', entry: null });
-  });
-});
-
-describe('compare', () => {
-  const samplePair = { baseline: { kind: 'sample', sample: 'compare-baseline' }, current: { kind: 'sample', sample: 'compare-pr' } } as const;
-
-  it('the sample pair gets WARN for the P95 regression, with the same Markdown as core and the CLI', async () => {
-    const response = expectType(await handle({ type: 'compare', requestId: 4, ...samplePair, policyText: null }), 'comparison');
-    expect(response.requestId).toBe(4);
-    expect(response.baseline).toEqual({ kind: 'sample', name: 'compare-baseline' });
-    expect(response.current).toEqual({ kind: 'sample', name: 'compare-pr' });
-    expect(response.view.verdict).toBe('WARN');
-    expect(response.view.rules.map((rule) => rule.id)).toEqual(['compare.warnOn.p95Regression']);
-    expect(response.view.markdown).toBe(coreGoldenMarkdown('compare-pair'));
-  });
-
-  it('summarizes the comparison with core numbers and formatting', async () => {
-    const { view } = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
-    expect(view.summary).toEqual({
-      inBoth: 25,
-      added: 0,
-      removed: 0,
-      newFailures: 0,
-      newFlaky: 0,
-      p95BaselineText: '287 ms',
-      p95CurrentText: '2.6 s',
-      p95DeltaText: '+2.3 s',
-      p95DeltaPctText: '+804.5%',
-      minSampleForPercentiles: 20,
-    });
-    expect(view.latencyThresholdText).toBe('1.0 s');
-    expect(view.changes.map((row) => [row.kind, row.title, row.baselineText, row.currentText, row.deltaText])).toEqual([
-      ['slower', 'account › lists the recent orders', 'PASSED · 160 ms', 'PASSED · 2.7 s', '+2.5 s'],
-      ['slower', 'catalog › finds products by name', 'PASSED · 100 ms', 'PASSED · 2.6 s', '+2.5 s'],
-    ]);
-  });
-
-  it('chosen files give the same view as the sample pair', async () => {
-    const fromSamples = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
-    const fromFiles = expectType(
-      await handle({
-        type: 'compare',
-        requestId: 2,
-        baseline: { kind: 'file', file: fileOf(fixtureText('compare-baseline'), 'main.json') },
-        current: { kind: 'file', file: fileOf(fixtureText('compare-pr'), 'pr.json') },
-        policyText: null,
-      }),
-      'comparison',
-    );
-    expect(fromFiles.view).toEqual(fromSamples.view);
-    expect([fromFiles.baseline.name, fromFiles.current.name]).toEqual(['main.json', 'pr.json']);
-  });
-
-  it('applies the compare section of the policy', async () => {
-    const policyText = JSON.stringify({ version: 1, compare: { warnOn: { p95RegressionPct: 1000 } } });
-    const response = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText }), 'comparison');
-    expect(response.view.verdict).toBe('PASS');
-    expect(response.view.markdown).toBe(
-      analyzeReports({ reportText: fixtureText('compare-pr'), baselineText: fixtureText('compare-baseline'), policyText }).markdown,
-    );
-  });
-
-  it('lists status changes, new failures, and removed tests', () => {
-    const regressed = buildCompareView(analyzeReports({ reportText: fixtureText('flaky'), baselineText: fixtureText('healthy') }));
-    expect(regressed.verdict).toBe('FAIL');
-    expect(regressed.summary.newFailures).toBe(1);
-    expect(regressed.summary.newFlaky).toBe(1);
-    expect(regressed.summary.p95DeltaText).toBe('-115 ms');
-    expect(regressed.summary.p95DeltaPctText).toBe('-22.9%');
-    expect(regressed.changes.map((row) => [row.change, row.tone])).toEqual([
-      ['passed → flaky', 'WARN'],
-      ['passed → failed', 'FAIL'],
-      ['passed → skipped', 'MUTED'],
-    ]);
-    expect(regressed.changes.find((row) => row.change === 'passed → skipped')?.deltaText).toBe('—');
-
-    const fixed = buildCompareView(analyzeReports({ reportText: fixtureText('healthy'), baselineText: fixtureText('flaky') }));
-    expect(fixed.changes.map((row) => [row.change, row.tone])).toEqual([
-      ['flaky → passed', 'PASS'],
-      ['failed → passed', 'PASS'],
-      ['skipped → passed', 'PASS'],
-    ]);
-
-    const emptied = buildCompareView(analyzeReports({ reportText: fixtureText('empty'), baselineText: fixtureText('healthy') }));
-    expect(emptied.summary.removed).toBe(25);
-    expect(emptied.summary.p95DeltaText).toBe('n/a');
-    expect(emptied.summary.p95DeltaPctText).toBeNull();
-    expect(emptied.changes.every((row) => row.kind === 'removed' && row.currentText === '—')).toBe(true);
-    expect(emptied.changes).toHaveLength(25);
-  });
-
-  it('names the baseline in its errors and guards its size', async () => {
-    const broken = await handle({
-      type: 'compare',
-      requestId: 1,
-      baseline: { kind: 'file', file: fileOf('{"suites": []}') },
-      current: { kind: 'sample', sample: 'compare-pr' },
-      policyText: null,
-    });
-    expect(expectType(broken, 'error').error.message).toMatch(/^Invalid baseline report at \$/);
-    const huge = await handle({
-      type: 'compare',
-      requestId: 1,
-      baseline: { kind: 'file', file: unreadableFile('main.json', DEFAULT_POLICY.limits.maxReportBytes + 1) },
-      current: { kind: 'sample', sample: 'compare-pr' },
-      policyText: null,
-    });
-    expect(expectType(huge, 'error').error.message).toMatch(/^The baseline report file is \d+ bytes, above limits\.maxReportBytes/);
-  });
-
-  it('views are structured-cloneable, so they can cross the Worker boundary', async () => {
-    const { view } = expectType(await handle({ type: 'compare', requestId: 1, ...samplePair, policyText: null }), 'comparison');
-    expect(structuredClone(view)).toEqual(view);
-  });
-});
-
-describe('policy requests', () => {
-  function policyRequest(input: Extract<WorkerRequest, { type: 'policy' }>['input']): Promise<WorkerResponse> {
-    return handle({ type: 'policy', requestId: 5, input });
-  }
-
-  it('sends the built-in default and a valid version 1 file for it', async () => {
-    const response = expectType(await policyRequest({ kind: 'default' }), 'policy');
-    expect(response.requestId).toBe(5);
-    expect(response.policy).toEqual(DEFAULT_POLICY);
-    expect(response.fileText.endsWith('}\n')).toBe(true);
-    const file = JSON.parse(response.fileText) as Record<string, unknown>;
-    expect(Object.keys(file)).toEqual(['$schema', 'version', 'failOn', 'warnOn', 'compare', 'limits']);
-    expect(file.$schema).toBe(POLICY_SCHEMA.$id);
-    expect(parsePolicy(response.fileText)).toEqual(DEFAULT_POLICY);
-  });
-
-  it('completes a partial policy with the defaults', async () => {
-    const response = expectType(await policyRequest({ kind: 'text', text: '{"version":1,"warnOn":{"flakyTests":3}}' }), 'policy');
-    expect(response.policy).toEqual({ ...DEFAULT_POLICY, warnOn: { ...DEFAULT_POLICY.warnOn, flakyTests: 3 } });
-    expect(parsePolicy(response.fileText)).toEqual(response.policy);
-    expect(response.fileText).toBe(policyFileText(response.policy));
-  });
-
-  it('rejects an empty editor field with its JSON path', async () => {
-    const text = JSON.stringify({ version: 1, failOn: { failedTests: null } });
-    expect(expectType(await policyRequest({ kind: 'text', text }), 'error').error).toEqual({
-      kind: 'policy',
-      path: '$.failOn.failedTests',
-      message: 'Invalid policy at $.failOn.failedTests: expected a number, found null.',
-      entry: null,
-    });
-  });
-
-  it('imports a policy file, and rejects unknown keys and bad JSON with their paths', async () => {
-    const imported = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"limits":{"minSampleForPercentiles":5}}', 'team.json') }), 'policy');
-    expect(imported.policy.limits.minSampleForPercentiles).toBe(5);
-    const unknown = expectType(await policyRequest({ kind: 'file', file: fileOf('{"version":1,"warnOn":{"slowTests":1}}') }), 'error');
-    expect(unknown.error).toEqual({ kind: 'policy', path: '$.warnOn.slowTests', message: 'Invalid policy at $.warnOn.slowTests: unknown key.', entry: null });
-    expect(expectType(await policyRequest({ kind: 'file', file: fileOf('{"version": 1,') }), 'error').error.kind).toBe('syntax');
-  });
-
-  it('guards the policy file size before reading it, like the CLI', async () => {
-    expect(MAX_POLICY_BYTES).toBe(MAX_POLICY_CHARS * 3);
-    const response = expectType(await policyRequest({ kind: 'file', file: unreadableFile('huge.json', MAX_POLICY_BYTES + 1) }), 'error');
-    expect(response.error).toEqual({
-      kind: 'size',
-      path: '$',
-      message: `The policy file is ${String(MAX_POLICY_BYTES + 1)} bytes, above the policy size limit (${String(MAX_POLICY_BYTES)} bytes).`,
-      entry: null,
-    });
-  });
-});
-
-describe('view', () => {
-  it('lists every test in canonical order with core-formatted numbers', () => {
-    const view = buildView(analyzeReports({ reportText: fixtureText('flaky') }));
-    expect(view.tests).toHaveLength(view.metrics.total);
-    const keys = view.tests.map((row) => `${row.file}\u0000${row.title}`);
-    expect(keys).toEqual([...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
-    expect(view.metrics.p50Text).toBe('196 ms');
-    expect(view.metrics.p95Text).toBe('388 ms');
-    expect(view.metrics.percentilesAvailable).toBe(true);
-    expect(view.metrics.retriedShareText).toBe('8.7%');
-  });
-
-  it('explains failed, flaky, and unreasoned skipped tests', () => {
-    const view = buildView(analyzeReports({ reportText: fixtureText('flaky') }));
-    const failed = view.tests.filter((row) => row.status === 'failed');
-    const flaky = view.tests.filter((row) => row.flakyInRun);
-    const unreasoned = view.tests.filter((row) => row.skippedWithoutReason);
-    expect(failed).toHaveLength(view.metrics.failed);
-    expect(flaky).toHaveLength(view.metrics.flaky);
-    expect(unreasoned).toHaveLength(view.metrics.skippedWithoutReason);
-    for (const row of failed) expect(row.detail).not.toBe('OK');
-    for (const row of flaky) expect(row.detail).toMatch(/^Passed on retry/);
-    for (const row of unreasoned) {
-      expect(row.detail).toBe('Skipped without a reason');
-      expect(row.latencyMs).toBeNull();
-      expect(row.latencyText).toBe('—');
+describe('what a drop may contain', () => {
+  it('one report file, named after the file, with the verdict and Markdown of core', async () => {
+    const ask = startWorker();
+    for (const name of ['reports/flaky.json', 'reports-html/flaky.html']) {
+      const text = fixture(name);
+      const { model, sources } = await opened(ask, [inputFile(name.split('/')[1] ?? '', text)]);
+      const analysis = analyzeReports({ reportText: text });
+      expect(model.verdict).toBe(analysis.evaluation.verdict);
+      expect(model.markdown).toBe(analysis.markdown);
+      expect(sources).toEqual({ sample: null, current: name.split('/')[1], baseline: null, notes: [] });
     }
   });
 
-  it('marks slow outliers and keeps the rule offenders as labels', () => {
-    const view = buildView(analyzeReports({ reportText: fixtureText('slow') }));
-    expect(view.tests.filter((row) => row.detail.startsWith('Slow outlier'))).toHaveLength(2);
-    expect(view.rules.map((rule) => rule.id)).toEqual(['warnOn.p95DurationMs']);
-    expect(view.metrics.p95Text).toBe('32.1 s');
-    expect(view.workers?.length).toBeGreaterThan(0);
+  it('a playwright-report folder, whose screenshots can be shown', async () => {
+    const ask = startWorker();
+    const { model, sources, report: id } = await opened(ask, showcaseFolder());
+    expect(sources.current).toBe('playwright-report');
+    const test = model.tests.findIndex((entry) => entry.status === 'failed');
+    const { details } = expectType(await ask({ type: 'details', report: id, test }), 'details');
+    const path = details.attempts.at(-1)?.attachments[0]?.path ?? '';
+    const { file } = expectType(await ask({ type: 'attachment', report: id, test, path }), 'attachment');
+    expect(file?.type).toBe('image/png');
+    expect(new Uint8Array(await (file ?? new Blob()).arrayBuffer())).toEqual(fixtureBytes(`showcase/${path}`));
   });
 
-  it('has no worker timing and no percentiles for an empty run', () => {
-    const view = buildView(analyzeReports({ reportText: fixtureText('empty') }));
-    expect(view.workers).toEqual([]);
-    expect(view.metrics.p95Text).toBe('n/a');
-    expect(view.metrics.percentilesAvailable).toBe(false);
-    expect(view.rules.map((rule) => rule.id)).toEqual(['failOn.emptyRun']);
+  it('the ZIP file of a CI artifact, with and without a folder inside', async () => {
+    const ask = startWorker();
+    const images = showcaseFolder().slice(1, 3);
+    for (const folder of ['', 'playwright-report/']) {
+      const zip = zipOf([
+        { path: `${folder}index.html`, content: fixture('showcase/index.html'), streamed: true },
+        ...(await Promise.all(images.map(async ({ path, file }) => ({ path: `${folder}${path.replace('playwright-report/', '')}`, content: new Uint8Array(await file.arrayBuffer()) })))),
+      ]);
+      const { model, sources } = await opened(ask, [inputFile('artifact.zip', zip)]);
+      expect(model.counts.total).toBe(50);
+      expect(sources.current).toBe(folder === '' ? 'artifact.zip' : 'artifact.zip/playwright-report');
+    }
   });
 
-  it('is structured-cloneable, so it can cross the Worker boundary', () => {
-    const view = buildView(analyzeReports({ reportText: fixtureText('flaky') }));
-    expect(structuredClone(view)).toEqual(view);
+  it('a folder with other files, of which only the report is read', async () => {
+    const { sources } = await opened(startWorker(), [
+      inputFile('work/package.json', '{"name":"shop"}'),
+      inputFile('work/notes.html', '<p>hello</p>'),
+      inputFile('work/node_modules/x/report.json', fixture('reports/healthy.json')),
+      inputFile('work/playwright-report/trace/index.html', '<!doctype html><title>Playwright Trace Viewer</title>'),
+      inputFile('work/playwright-report/index.html', fixture('reports-html/flaky.html')),
+      unreadableFile('work/huge.json', DEFAULT_POLICY.limits.maxReportBytes + 1),
+    ]);
+    expect(sources.current).toBe('work/playwright-report');
+    expect(sources.notes).toEqual([expect.stringMatching(/^work\/huge\.json was left out: The report file is \d+ bytes, above limits\.maxReportBytes/)]);
+  });
+
+  it('nothing it knows: says what to open', async () => {
+    const ask = startWorker();
+    expect(await problemOf(open(ask, [inputFile('a/readme.md', ''), inputFile('a/package.json', '{}')]))).toEqual({ kind: 'input', message: NOTHING_FOUND, path: null, entry: null });
+    expect((await problemOf(open(ask, [inputFile('empty.zip', zipOf([]))]))).message).toBe(NOTHING_FOUND);
+  });
+
+  it('files that look like a report but are something else, with the next step', async () => {
+    const ask = startWorker();
+    const blob = inputFile('blob-report-1.zip', zipOf([{ path: 'report.jsonl', content: '{}' }]));
+    expect((await problemOf(open(ask, [blob]))).message).toBe(
+      'blob-report-1.zip is a blob report. Join the blob reports with "npx playwright merge-reports --reporter=html", then open the playwright-report folder.',
+    );
+    const trace = inputFile('failure.zip', zipOf([{ path: '0-trace.trace', content: '{}' }]));
+    expect((await problemOf(open(ask, [trace]))).message).toBe('failure.zip is a trace, not a report. Open it with "npx playwright show-trace failure.zip".');
+    const page = inputFile('index.html', '<!doctype html>\n<html><head><meta name="generator" content="TestDrift 0.4.0"></head></html>');
+    expect((await problemOf(open(ask, [page]))).message).toMatch(/^index\.html is a page that TestDrift made from a Playwright report\./);
+    // Next to a real report they are only mentioned.
+    const { sources } = await opened(ask, [blob, trace, inputFile('report.json', fixture('reports/healthy.json'))]);
+    expect(sources.current).toBe('report.json');
+    expect(sources.notes).toHaveLength(2);
+  });
+
+  it('the saved run next to a page that the TestDrift reporter wrote', async () => {
+    const page = '<!doctype html>\n<html><head><meta name="generator" content="TestDrift 0.4.0"></head></html>';
+    const { sources, model } = await opened(startWorker(), [inputFile('testdrift-report/index.html', page), inputFile('testdrift-report/report.json', fixture('reports/slow.json'))]);
+    expect(sources.current).toBe('testdrift-report/report.json');
+    expect(model.verdict).toBe('WARN');
   });
 });
 
-describe('HTML reports', () => {
-  it('a dropped HTML report gives null worker views and the same Markdown as core and the CLI', async () => {
-    const response = expectType(await analyzeFile(fileOf(htmlPairText('flaky.html'), 'flaky.html')), 'analysis');
-    expect(response.source).toEqual({ kind: 'file', name: 'flaky.html' });
-    expect(response.view.verdict).toBe('FAIL');
-    expect(response.view.workers).toBeNull();
-    expect(response.view.metrics.workerRestarts).toBeNull();
-    expect(response.view.tests.every((row) => row.parallelIndex === null)).toBe(true);
-    expect(response.view.tests.some((row) => row.workerIndex !== null && row.workerIndex >= 0)).toBe(true);
-    expect(response.view.markdown).toBe(coreGoldenMarkdown('html/flaky'));
-    expect(structuredClone(response.view)).toEqual(response.view);
+describe('several reports at once', () => {
+  it('the newest is open, compared with the one before it, and the rest is history', async () => {
+    const { model, sources } = await opened(startWorker(), [
+      inputFile('second.json', report({ titles: ['a', 'b'], startTime: day(2) })),
+      inputFile('third.json', report({ titles: ['a!', 'b'], startTime: day(3) })),
+      inputFile('first.json', report({ titles: ['a', 'b!'], startTime: day(1) })),
+    ]);
+    expect(sources).toMatchObject({ current: 'third.json', baseline: 'second.json', notes: ['The newest of 3 runs is open, compared with the one before it.'] });
+    expect(model.changes?.rows.map((row) => [row.title, row.kind])).toEqual([['a', 'new-failure']]);
+    expect(model.history?.runs.map((run) => [run.label, run.verdict])).toEqual([['first.json', 'FAIL'], ['second.json', 'PASS'], ['third.json', 'FAIL']]);
   });
 
-  it('differs from the view of its JSON twin only in the worker fields', async () => {
-    const html = expectType(await analyzeFile(fileOf(htmlPairText('flaky.html'), 'flaky.html')), 'analysis').view;
-    const json = expectType(await analyzeFile(fileOf(htmlPairText('flaky.json'), 'flaky.json')), 'analysis').view;
-    expect(json.workers).not.toBeNull();
-    expect(json.metrics.workerRestarts).toBe(2);
-    const withoutWorkers = {
-      ...json,
-      workers: null,
-      metrics: { ...json.metrics, workerRestarts: null },
-      tests: json.tests.map((row) => ({ ...row, parallelIndex: null })),
-      markdown: html.markdown,
+  it('the shards of one run become one run, and a missing one is named', async () => {
+    const ask = startWorker();
+    const shard = (number: number, titles: readonly string[]) => inputFile(`shard-${String(number)}/report.json`, report({ titles, startTime: day(1), shard: [number, 3] }));
+    const { model, sources } = await opened(ask, [shard(1, ['a']), shard(3, ['c!'])]);
+    expect(titlesOf(model)).toEqual(['a', 'c']);
+    expect(model.run).toMatchObject({ reports: 2, missingShards: [2] });
+    expect(sources.current).toBe('shard-1/report.json and 1 more report');
+    expect(sources.notes).toEqual(['2 reports without a common test are shown as one run.']);
+    expect((await opened(ask, [shard(1, ['a']), shard(2, ['b']), shard(3, ['c'])])).model.run.missingShards).toEqual([]);
+  });
+
+  it('attachments of joined reports come from the right folder', async () => {
+    const ask = startWorker();
+    const part = (name: string, title: string) => [
+      inputFile(`${name}/report.json`, report({ titles: [title], startTime: day(1), attachment: 'data/shot.png' })),
+      inputFile(`${name}/data/shot.png`, name),
+    ];
+    const { model, report: id } = await opened(ask, [...part('web', 'a'), ...part('api', 'b')]);
+    const contentOf = async (title: string): Promise<string> => {
+      const response = expectType(await ask({ type: 'attachment', report: id, test: model.tests.findIndex((test) => test.title === title), path: 'data/shot.png' }), 'attachment');
+      return response.file?.text() ?? 'missing';
     };
-    expect(html).toEqual(withoutWorkers);
+    expect([await contentOf('a'), await contentOf('b')]).toEqual(['web', 'api']);
   });
 
-  it('an HTML report error names its entry', async () => {
-    const text = htmlPairText('flaky.html');
-    const marker = '<template id="playwrightReportBase64">data:application/zip;base64,';
-    const start = text.indexOf(marker) + marker.length;
-    const end = text.indexOf('</template>', start);
-    const zip = Buffer.from(text.slice(start, end), 'base64');
-    // Change the first entry's CRC-32 in its local and its central header.
-    const central = zip.readUInt32LE(zip.length - 22 + 16);
-    const entry = zip.toString('ascii', central + 46, central + 46 + zip.readUInt16LE(central + 28));
-    zip.writeUInt32LE((zip.readUInt32LE(14) ^ 1) >>> 0, 14);
-    zip.writeUInt32LE((zip.readUInt32LE(central + 16) ^ 1) >>> 0, central + 16);
-    const broken = `${text.slice(0, start)}${zip.toString('base64')}${text.slice(end)}`;
-    const response = expectType(await analyzeFile(fileOf(broken, 'flaky.html')), 'error');
-    expect(response.error).toEqual({ kind: 'container', path: '$', entry, message: `Invalid HTML report: entry ${entry} failed its checksum.` });
+  it('one run in two formats is shown once, from its HTML report', async () => {
+    const entries = decodeHtmlReport(fixture('reports-html/healthy.html'));
+    const index = { ...(entries.get('report.json') as object), startTime: Date.parse(day(1)) };
+    const html = buildHtmlReport(index, [...entries].filter(([name]) => name !== 'report.json').map(([name, value]) => ({ fileId: name.replace('.json', ''), value })));
+    const data = JSON.parse(fixture('reports-html/healthy.json')) as { stats: object };
+    const json = JSON.stringify({ ...data, stats: { ...data.stats, startTime: day(1) } });
+    for (const list of [
+      [inputFile('out/results.json', json), inputFile('out/html/index.html', html)],
+      [inputFile('out/z/results.json', json), inputFile('out/index.html', html)],
+    ]) {
+      const { sources, model } = await opened(startWorker(), list);
+      expect(model.run.format).toBe('html');
+      expect(sources.baseline).toBeNull();
+      expect(sources.notes).toEqual([expect.stringMatching(/^out\/(?:z\/)?results\.json is the same run as out(?:\/html)?, so it was left out\.$/)]);
+    }
+  });
+
+  it('a damaged report among good ones is left out and named', async () => {
+    const { sources } = await opened(startWorker(), [inputFile('x/good.json', fixture('reports/healthy.json')), inputFile('x/bad.json', '{"suites":[{}],"stats":')]);
+    expect(sources.current).toBe('x/good.json');
+    expect(sources.notes).toEqual([expect.stringMatching(/^x\/bad\.json was left out: The report is not valid JSON/)]);
+  });
+});
+
+describe('files of attachments', () => {
+  const path = '/home/runner/work/shop/test-results/cart-adds-chromium/test-failed-1.png';
+
+  it('a JSON report finds them by folder and name, wherever it ran', async () => {
+    const ask = startWorker();
+    const { report: id } = await opened(ask, [
+      inputFile('artifact/results.json', report({ titles: ['a!'], startTime: day(1), attachment: path })),
+      inputFile('artifact/test-results/cart-adds-chromium/test-failed-1.png', 'right'),
+      inputFile('artifact/test-results/cart-removes-chromium/test-failed-1.png', 'wrong'),
+    ]);
+    const { file } = expectType(await ask({ type: 'attachment', report: id, test: 0, path }), 'attachment');
+    expect(await file?.text()).toBe('right');
+  });
+
+  it('are null when they were not opened, not certain, or not of this test', async () => {
+    const ask = startWorker();
+    const { report: id } = await opened(ask, [
+      inputFile('results.json', report({ titles: ['a!'], startTime: day(1), attachment: path })),
+      inputFile('test-failed-1.png', 'only the name agrees'),
+    ]);
+    for (const asked of [path, 'results.json', '../results.json']) {
+      expect(expectType(await ask({ type: 'attachment', report: id, test: 0, path: asked }), 'attachment').file).toBeNull();
+    }
+  });
+
+  it('never carry a type that a browser would run', async () => {
+    const ask = startWorker();
+    const text = report({ titles: ['a!'], startTime: day(1), attachment: 'data/page.html' }).replaceAll('image/png', 'text/html');
+    const { report: id } = await opened(ask, [inputFile('r/report.json', text), inputFile('r/data/page.html', `<script>1</script>${' '.repeat(200_001)}`)]);
+    const { file } = expectType(await ask({ type: 'attachment', report: id, test: 0, path: 'data/page.html' }), 'attachment');
+    expect(file?.type).toBe('application/octet-stream');
+  });
+
+  it('small text is part of the details', async () => {
+    const ask = startWorker();
+    const text = report({ titles: ['a!'], startTime: day(1), attachment: 'data/context.md' }).replaceAll('image/png', 'text/markdown');
+    const { report: id } = await opened(ask, [inputFile('r/report.json', text), inputFile('r/data/context.md', '# Page')]);
+    const { details } = expectType(await ask({ type: 'details', report: id, test: 0 }), 'details');
+    expect(details.attempts[0]?.attachments[0]).toMatchObject({ kind: 'text', text: '# Page', path: null });
+  });
+
+  it('questions about a report that is not open any more are refused', async () => {
+    const ask = startWorker();
+    const first = await opened(ask, [inputFile('a.json', fixture('reports/healthy.json'))]);
+    await opened(ask, [inputFile('b.json', fixture('reports/flaky.json'))]);
+    expect((await problemOf(ask({ type: 'details', report: first.report, test: 0 }))).message).toBe('This report is not open any more.');
+    expect((await problemOf(ask({ type: 'details', report: first.report + 1, test: 9999 }))).message).toBe('This report is not open any more.');
+  });
+});
+
+describe('baseline', () => {
+  const pair = [
+    ['reports', 'compare-baseline.json', 'compare-pr.json'],
+    ['reports-html', 'compare-baseline.json', 'compare-pr.html'],
+  ] as const;
+
+  it.each(pair)('%s: %s against %s gives the Markdown of core, and removing it takes that back', async (folder, baseline, current) => {
+    const ask = startWorker();
+    const [reportText, baselineText] = [fixture(`${folder}/${current}`), fixture(`${folder}/${baseline}`)];
+    const alone = await opened(ask, [inputFile(current, reportText)]);
+    const compared = expectType(await ask({ type: 'baseline', input: files(inputFile(baseline, baselineText)), policyText: null }), 'report');
+    const analysis = analyzeReports({ reportText, baselineText });
+    expect(compared.report).toBe(alone.report);
+    expect(compared.sources.baseline).toBe(baseline);
+    expect(compared.model.verdict).toBe('WARN');
+    expect(compared.model.markdown).toBe(analysis.markdown);
+    expect(compared.model.changes?.rows.some((row) => row.kind === 'slower')).toBe(true);
+    const removed = expectType(await ask({ type: 'baseline', input: null, policyText: null }), 'report');
+    expect(removed.model).toEqual(alone.model);
+  });
+
+  it('names the baseline in its errors, guards its size, and keeps the comparison on screen', async () => {
+    const ask = startWorker();
+    await opened(ask, [inputFile('pr.json', fixture('reports/compare-pr.json'))]);
+    const setBaseline = (file: InputFile, policyText: string | null = null) => ask({ type: 'baseline', input: files(file), policyText });
+    expect(await problemOf(setBaseline(inputFile('bad.json', '{')))).toMatchObject({ kind: 'syntax', path: '$', message: expect.stringContaining('The baseline report is not valid JSON') as string });
+    const small = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
+    expect(await problemOf(setBaseline(unreadableFile('big.json', 101), small))).toEqual({ kind: 'size', path: '$', message: 'The baseline report file is 101 bytes, above limits.maxReportBytes (100 bytes).', entry: null });
+    expect(expectType(await ask({ type: 'judge', policyText: null }), 'report').sources).toMatchObject({ current: 'pr.json', baseline: null });
+  });
+
+  it('needs an open report', async () => {
+    expect((await problemOf(startWorker()({ type: 'baseline', input: null, policyText: null }))).message).toBe('Open a report first.');
+  });
+});
+
+describe('history', () => {
+  it('takes earlier reports and a history file of the CLI, and leaves later runs out', async () => {
+    const ask = startWorker();
+    const { sources } = await opened(ask, showcaseFolder());
+    expect(sources.baseline).toBeNull();
+    const add = (...list: InputFile[]) => ask({ type: 'history', input: files(...list), policyText: null });
+    const withFile = expectType(await add(inputFile('history.json', fixture('showcase/history.json'))), 'report');
+    expect(withFile.model.history?.runs).toHaveLength(9);
+    expect(withFile.sources.notes).toEqual([]);
+    const withReport = expectType(await add(inputFile('old.html', fixture('showcase/baseline.html'))), 'report');
+    // The same run as the first one of the file, now with the name of the report.
+    expect(withReport.model.history?.runs.map((run) => run.label)).toEqual(['old.html', ...Array.from({ length: 7 }, (_, index) => `nightly ${String(index + 2)}`), 'playwright-report']);
+  });
+
+  it('says so when a file holds nothing earlier, and when a history is opened as a report', async () => {
+    const ask = startWorker();
+    await opened(ask, [inputFile('old.html', fixture('showcase/baseline.html'))]);
+    expect((await problemOf(ask({ type: 'history', input: files(...showcaseFolder()), policyText: null }))).message).toBe(
+      'These runs are not older than the open one. Open the newest report, then add the earlier ones here.',
+    );
+    expect((await problemOf(open(ask, [inputFile('history.json', fixture('showcase/history.json'))]))).message).toBe('This is a history file. Open a report first, then add the file in the History view.');
+    expect((await problemOf(open(ask, [inputFile('history.json', '{"version":1,"tests":[1]}')]))).path).toBe('$.tests[0]');
+  });
+
+  it('judges earlier reports with the policy that applies now', async () => {
+    const ask = startWorker();
+    await opened(ask, [inputFile('1.json', report({ titles: ['a!'], startTime: day(1) })), inputFile('2.json', report({ titles: ['a'], startTime: day(2) }))]);
+    const lenient = JSON.stringify({ version: 1, failOn: { failedTests: 5 } });
+    expect(expectType(await ask({ type: 'judge', policyText: lenient }), 'report').model.history?.runs.map((run) => run.verdict)).toEqual(['PASS', 'PASS']);
+    expect(expectType(await ask({ type: 'judge', policyText: null }), 'report').model.history?.runs.map((run) => run.verdict)).toEqual(['FAIL', 'PASS']);
+  });
+});
+
+describe('policy', () => {
+  const relaxed = JSON.stringify({ version: 1, failOn: { failedTests: 1, skippedWithoutReason: 1 }, warnOn: { flakyTests: 1, retriedShare: 0.5 } });
+
+  it('judges exactly like core with the same policy file, also a report that is open already', async () => {
+    const ask = startWorker();
+    const text = fixture('reports/flaky.json');
+    const direct = await opened(ask, [inputFile('flaky.json', text)], relaxed);
+    expect(direct.model.verdict).toBe('PASS');
+    expect(direct.model.markdown).toBe(analyzeReports({ reportText: text, policyText: relaxed }).markdown);
+    await opened(ask, [inputFile('flaky.json', text)]);
+    const again = expectType(await ask({ type: 'judge', policyText: relaxed }), 'report');
+    expect({ ...again.model, title: '' }).toEqual({ ...direct.model, title: '' });
+  });
+
+  it('applies its size limit to a file before reading it', async () => {
+    const policyText = JSON.stringify({ version: 1, limits: { maxReportBytes: 100 } });
+    expect(await problemOf(open(startWorker(), [unreadableFile('big.json', 101)], policyText))).toEqual({
+      kind: 'size',
+      path: '$',
+      message: 'The report file is 101 bytes, above limits.maxReportBytes (100 bytes).',
+      entry: null,
+    });
+  });
+
+  it('sends the built-in default and a valid version 1 file for it', async () => {
+    const response = expectType(await startWorker()({ type: 'policy', input: { kind: 'default' } }), 'policy');
+    expect(response.policy).toEqual(DEFAULT_POLICY);
+    expect(response.fileText).toBe(policyFileText(DEFAULT_POLICY));
+    expect(JSON.parse(response.fileText)).toEqual({ $schema: POLICY_SCHEMA.$id, ...DEFAULT_POLICY });
+    expect(parsePolicy(response.fileText)).toEqual(DEFAULT_POLICY);
+  });
+
+  it('completes a partial policy with the defaults, from text and from a file', async () => {
+    const ask = startWorker();
+    const text = '{"version":1,"failOn":{"failedTests":3}}';
+    const expected = { ...DEFAULT_POLICY, failOn: { ...DEFAULT_POLICY.failOn, failedTests: 3 } };
+    expect(expectType(await ask({ type: 'policy', input: { kind: 'text', text } }), 'policy').policy).toEqual(expected);
+    expect(expectType(await ask({ type: 'policy', input: { kind: 'file', file: new File([text], 'team.json') } }), 'policy').policy).toEqual(expected);
+  });
+
+  it('rejects unknown keys, empty values, and bad JSON with their paths', async () => {
+    const ask = startWorker();
+    const pathOf = async (text: string): Promise<string | null> => (await problemOf(ask({ type: 'policy', input: { kind: 'text', text } }))).path;
+    expect(await pathOf('{"version":1,"nope":1}')).toBe('$.nope');
+    expect(await pathOf('{"version":1,"warnOn":{"retriedShare":null}}')).toBe('$.warnOn.retriedShare');
+    expect(await pathOf('{')).toBe('$');
+    const bad = await problemOf(ask({ type: 'judge', policyText: '{"version":1,"warnOn":{"retriedShare":1.5}}' }));
+    expect(bad.message).toBe('Invalid policy at $.warnOn.retriedShare: expected a number from 0 to 1, found 1.5.');
+  });
+
+  it('guards the size of a policy file before reading it, like the CLI', async () => {
+    const { file } = unreadableFile('policy.json', MAX_POLICY_BYTES + 1);
+    const error = await problemOf(startWorker()({ type: 'policy', input: { kind: 'file', file } }));
+    expect(error).toMatchObject({ kind: 'size', path: '$' });
+    expect(MAX_POLICY_BYTES).toBe(MAX_POLICY_CHARS * 3);
+  });
+});
+
+describe('errors', () => {
+  it('carry the JSON path, and the entry for an HTML report', async () => {
+    const ask = startWorker();
+    expect(await problemOf(open(ask, [inputFile('a.json', '{"suites": 1, "stats": {"duration": 1, "expected": 0, "skipped": 0, "unexpected": 0, "flaky": 0}}')]))).toMatchObject({ kind: 'shape', path: '$.suites', entry: null });
+    expect(await problemOf(open(ask, [inputFile('notes.json', '{"stats": ')]))).toMatchObject({ kind: 'syntax', path: '$' });
+    expect(await problemOf(open(ask, [inputFile('index.html', '<html>playwrightReportBase64</html>')]))).toMatchObject({ kind: 'container' });
+  });
+
+  it('turn an unexpected failure into an answer', async () => {
+    const file = new File(['{}'], 'gone.json');
+    file.text = () => Promise.reject(new TypeError('The file is gone'));
+    expect(await problemOf(open(startWorker(), [{ path: 'gone.json', file }]))).toEqual({ kind: 'internal', message: 'Unexpected error: The file is gone', path: null, entry: null });
+  });
+
+  it('leave the open report as it was', async () => {
+    const ask = startWorker();
+    const first = await opened(ask, [inputFile('a.json', fixture('reports/healthy.json'))]);
+    await problemOf(open(ask, [inputFile('b.json', '{')]));
+    expect(expectType(await ask({ type: 'judge', policyText: null }), 'report').model).toEqual(first.model);
+  });
+
+  it('requests are answered from the state after those before them', async () => {
+    const ask = startWorker();
+    const [, judged] = await Promise.all([open(ask, [inputFile('a.json', fixture('reports/slow.json'))]), ask({ type: 'judge', policyText: null })]);
+    expect(expectType(judged, 'report').sources.current).toBe('a.json');
+  });
+
+  it('answers can cross the Worker boundary', async () => {
+    const ask = startWorker();
+    const response = await open(ask, showcaseFolder());
+    expect(structuredClone(response)).toEqual(response);
   });
 });

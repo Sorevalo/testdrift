@@ -1,36 +1,31 @@
-// Every bundled sample renders its verdict, and loading samples makes no
+// Every bundled example shows its verdict, and switching between them makes no
 // request at all: they are part of the Worker bundle.
-import { expect, openAnalyzer, test } from './support/fixtures.js';
+import { expect, openAnalyzer, reportTitle, showView, test } from './support/fixtures.js';
 
-const SINGLE_SAMPLES = [
-  { button: 'Healthy · PASS', source: 'Healthy sample report', verdict: 'PASS' },
-  { button: 'Flaky · FAIL', source: 'Flaky sample report', verdict: 'FAIL' },
-  { button: 'Slow · WARN', source: 'Slow sample report', verdict: 'WARN' },
-  { button: 'Empty run · FAIL', source: 'Empty run sample report', verdict: 'FAIL' },
+const EXAMPLES = [
+  { button: 'All passed', title: 'Demo shop, all passed', verdict: 'PASS' },
+  { button: 'Slow pages', title: 'Demo shop, two slow pages', verdict: 'WARN' },
+  { button: 'Nothing ran', title: 'Demo shop, nothing ran', verdict: 'FAIL' },
+  { button: 'Broken run', title: 'Demo shop, nightly 9', verdict: 'FAIL' },
 ] as const;
 
-test.describe('bundled samples', { tag: '@smoke' }, () => {
-  test('each sample renders its verdict without a single request', async ({ page, guard }) => {
+test.describe('bundled examples', { tag: '@smoke' }, () => {
+  test('each example shows its verdict without a single request', async ({ page, guard }) => {
     await openAnalyzer(page);
     const before = guard.requests.length;
 
-    for (const sample of SINGLE_SAMPLES) {
-      await test.step(sample.button, async () => {
-        await page.getByRole('button', { name: sample.button }).click();
-        await expect(page.getByTestId('source-label')).toHaveText(`Showing: ${sample.source}`);
-        await expect(page.getByTestId('verdict-badge')).toHaveText(sample.verdict);
+    for (const example of EXAMPLES) {
+      await test.step(example.button, async () => {
+        const button = page.getByRole('button', { name: example.button });
+        await button.click();
+        await expect(reportTitle(page, example.title)).toBeVisible();
+        await expect(page.getByTestId('verdict-badge')).toHaveText(example.verdict);
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
       });
     }
 
-    await test.step('compare pair', async () => {
-      await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-      await page.getByRole('button', { name: 'Load sample pair' }).click();
-      await expect(page.getByTestId('compare-source')).toHaveText('Showing: Baseline (main) sample report vs PR sample report');
-      await expect(page.getByTestId('compare-badge')).toHaveText('WARN');
-    });
-
-    await test.step('spec samples', async () => {
-      await page.getByRole('tab', { name: 'Spec Scan (Lite)' }).click();
+    await test.step('example specs', async () => {
+      await page.getByRole('link', { name: 'Spec Scan' }).click();
       await page.getByRole('button', { name: 'Load problematic spec' }).click();
       await expect(page.getByTestId('spec-summary')).toHaveText('7 findings');
       await page.getByRole('button', { name: 'Load clean spec' }).click();
@@ -38,5 +33,23 @@ test.describe('bundled samples', { tag: '@smoke' }, () => {
     });
 
     expect(guard.requests.slice(before)).toEqual([]);
+  });
+
+  test('the first example fills every view, with screenshots from this site only', async ({ page }) => {
+    await openAnalyzer(page);
+    await expect(page.getByText('14 of 46 tests failed, and they come down to 7 problems.')).toBeVisible();
+
+    await showView(page, 'Tests');
+    await page.getByRole('button', { name: 'Open the first failure' }).click();
+    const screenshot = page.getByTestId('test-detail').getByRole('img', { name: 'screenshot' });
+    await screenshot.scrollIntoViewIfNeeded();
+    await expect.poll(() => screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+
+    await showView(page, 'Timeline');
+    await expect(page.getByText('4 workers')).not.toHaveCount(0);
+    await showView(page, 'Changes');
+    await expect(page.getByTestId('change-list')).toContainText('New failure');
+    await showView(page, 'History');
+    await expect(page.getByTestId('trend-list')).toContainText('cart.spec.ts');
   });
 });

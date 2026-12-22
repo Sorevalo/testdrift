@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT, chooseFile, cliVerdict, exactText, expect, openAnalyzer, test } from './support/fixtures.js';
+import { REPO_ROOT, chooseFile, cliVerdict, exactText, expect, openAnalyzer, reportTitle, showView, test } from './support/fixtures.js';
 
 interface FrameProbe {
   __frameProbe?: { longestGapMs: number; stop: boolean };
@@ -33,17 +33,24 @@ test.describe('large report', { tag: '@performance' }, () => {
         requestAnimationFrame(tick);
       });
 
-      await chooseFile(page, 'Choose report file', file);
-      const busyWhileWorking = await page.getByTestId('single-results').getAttribute('aria-busy');
+      await chooseFile(page, 'Choose files', file);
+      const busyWhileWorking = await page.getByTestId('report-view').getAttribute('aria-busy');
       // The page reacts to input while the report is on its way.
       const themeSwitch = page.getByRole('switch', { name: 'Night theme' });
       await themeSwitch.click();
       await expect(themeSwitch).toHaveAttribute('aria-checked', 'false');
 
-      await expect(page.getByTestId('source-label')).toHaveText(`Showing: large-report.${format}`);
+      await expect(reportTitle(page, `large-report.${format}`)).toBeVisible();
       await expect(page.getByTestId('verdict-badge')).toHaveText(expected.verdict);
-      await expect(page.getByTestId('diag-note')).toHaveText('Showing the first 500 of 20000 tests. The verdict and the PR summary cover all of them.');
       await expect.poll(() => exactText(page.getByTestId('md-output'))).toBe(expected.markdown);
+
+      // Every test can be found, although the list only builds the rows near the screen.
+      await showView(page, 'Tests');
+      const rows = page.getByTestId('test-list').getByRole('listitem');
+      await expect(rows).not.toHaveCount(0);
+      expect(await rows.count()).toBeLessThan(2000);
+      await page.getByRole('searchbox', { name: 'Search tests' }).fill('is:retried');
+      await expect(page.getByText(/^\d+ of 20000 tests$/)).toBeVisible();
 
       const longestGapMs = await page.evaluate(() => {
         const probe = (window as FrameProbe).__frameProbe;

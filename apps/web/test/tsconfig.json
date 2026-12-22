@@ -5,8 +5,18 @@
     "declaration": false,
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowJs": true
   },
-  "include": ["**/*.ts", "../src/raw.d.ts"]
+  "include": [
+    "**/*.ts",
+    "../src/raw.d.ts"
+  ]
 }

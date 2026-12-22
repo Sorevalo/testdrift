@@ -4,9 +4,9 @@ import type { Page } from '@playwright/test';
 import { expect, openAnalyzer, test } from './support/fixtures.js';
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
 
-const NIGHT = { theme: 'dark', background: 'rgb(13, 16, 32)' };
+const NIGHT = { theme: 'dark', background: 'rgb(11, 14, 27)' };
 const DAY = { theme: 'light', background: 'rgb(247, 245, 240)' };
 
 async function themeOf(page: Page): Promise<{ theme: string | undefined; background: string }> {
@@ -120,6 +120,6 @@ test.describe('static pages', { tag: '@smoke' }, () => {
     expect(guard.drain()).toEqual(['console error: Failed to load resource: the server responded with a status of 404 (Not Found)']);
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to the analyzer' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Playwright report verdicts, computed in your browser' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Open a Playwright report. See what to fix.' })).toBeVisible();
   });
 });

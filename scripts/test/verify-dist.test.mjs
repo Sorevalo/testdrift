@@ -186,7 +186,7 @@ describe('checkBudgets', () => {
     ]);
     expect(problems).toHaveLength(4);
     expect(problems[0]).toMatch(/^index\.html is 30001 bytes \(budget 30000\)$/);
-    expect(problems[1]).toMatch(/^JavaScript is \d+ bytes gzip \(budget 45000\)$/);
+    expect(problems[1]).toMatch(/^JavaScript is \d+ bytes gzip \(budget 110000\)$/);
     expect(problems[2]).toMatch(/^CSS is \d+ bytes gzip \(budget 12000\)$/);
     expect(problems[3]).toBe('assets/big.svg is 500001 bytes (budget 500000 per file)');
   });

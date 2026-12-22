@@ -169,7 +169,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
 
   ```text
   /*
-    Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+    Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
     X-Content-Type-Options: nosniff
     Referrer-Policy: strict-origin-when-cross-origin
     Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()
@@ -181,7 +181,7 @@ This file is the canonical engineering standard for **TestDrift**. It applies eq
     Cache-Control: public, max-age=31536000, immutable
   ```
 
-- **`scripts/verify-dist.mjs`** (a dist-level backstop; source-level ESLint is authoritative): `_headers` contains `connect-src 'none'` and `worker-src 'self'`; no `[FILL IN` unless `ALLOW_PLACEHOLDERS=1` (local use only); no inline `<script>` without `src`, no `<style>` element, and no `style=` attribute in any HTML; JSON-LD (if present) escapes `<` as `\u003c`; no price words in HTML; every internal link resolves to a file in `dist` and uses clean URLs (`/terms`, not `/terms.html`); an exact-pattern scan of JS for forbidden APIs with an explicit allow-list; budgets: `index.html <= 30 KB`, total JS `<= 45 KB` gzip (including samples), CSS `<= 12 KB` gzip, no single asset `> 500 KB`.
+- **`scripts/verify-dist.mjs`** (a dist-level backstop; source-level ESLint is authoritative): `_headers` contains `connect-src 'none'` and `worker-src 'self'`; no `[FILL IN` unless `ALLOW_PLACEHOLDERS=1` (local use only); no inline `<script>` without `src`, no `<style>` element, and no `style=` attribute in any HTML; JSON-LD (if present) escapes `<` as `\u003c`; no price words in HTML; every internal link resolves to a file in `dist` and uses clean URLs (`/terms`, not `/terms.html`); an exact-pattern scan of JS for forbidden APIs with an explicit allow-list; budgets: `index.html <= 30 KB`, total JS `<= 110 KB` gzip (including the report viewer and the examples), CSS `<= 12 KB` gzip, no single asset `> 500 KB`.
 
 ## 9. Testing Standards
 

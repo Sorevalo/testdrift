@@ -1,0 +1,578 @@
+/* The analyzer around the report viewer: start screen, drop zones, policy panel, Spec Scan. */
+@import '../../report-viewer/src/styles/viewer.css';
+
+.site p,
+.site h2 {
+  margin: 0;
+}
+
+/* Start screen */
+.hero {
+  padding: clamp(28px, 5vw, 52px) 0 clamp(20px, 3vw, 30px);
+}
+.hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.75rem, 4vw, 2.9rem);
+  font-weight: 720;
+  letter-spacing: -0.028em;
+  word-spacing: 0.06em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.hero p {
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: clamp(15px, 1.4vw, 17px);
+  line-height: 1.55;
+}
+.start-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 24px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  background: var(--sunken);
+  color: var(--ink-2);
+  text-align: center;
+}
+.card .dropzone {
+  margin-top: 14px;
+}
+.dropzone p {
+  max-width: 58ch;
+  text-wrap: pretty;
+}
+.dropzone.dragover {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent-wash);
+}
+.dropzone-main {
+  padding: 34px 24px 32px;
+  background: var(--surface);
+}
+.site .dropzone-icon {
+  width: 42px;
+  height: 42px;
+  color: var(--accent);
+}
+.report .dropzone-icon {
+  width: 26px;
+  height: 26px;
+}
+.dropzone .dropzone-title {
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.dropzone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.dropzone-main .button {
+  min-height: 40px;
+  padding-inline: 18px;
+  font-size: 14px;
+}
+.use-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.use-card h2,
+.example-bar h2,
+.spec-card h2 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.use-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.use-list li {
+  min-width: 0;
+}
+.use-list p,
+.use-note {
+  margin-bottom: 5px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.use-list p code {
+  color: var(--ink-2);
+}
+.site .use-note {
+  margin: auto 0 0;
+}
+.use-note a {
+  color: var(--accent);
+}
+.command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+}
+.command code {
+  min-width: 0;
+  padding: 8px 0;
+  overflow-x: auto;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.site .command-copy {
+  flex: none;
+  min-width: 56px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+}
+.command-copy:hover {
+  background: var(--raised);
+}
+.example-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.example-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.site .example-buttons .toggle {
+  min-height: 32px;
+  padding-inline: 12px;
+}
+.site .toggle:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+/* What is open, and what went wrong */
+.error-banner {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--failed) 45%, transparent);
+  border-radius: 10px;
+  background: var(--failed-wash);
+  color: var(--failed);
+  overflow-wrap: anywhere;
+}
+.site .report-notes {
+  margin-top: 16px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.baseline-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.report .fact-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+}
+.fact-remove .icon {
+  width: 11px;
+  height: 11px;
+}
+.fact-remove:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* Shown while files are dragged over the page; it never gets in the way of the drop. */
+.drop-overlay {
+  position: fixed;
+  inset: 8px;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 28px;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  pointer-events: none;
+}
+.drop-overlay p {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 650;
+}
+
+/* Policy: a panel beside the report, so the verdict changes in view. */
+.side-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 40;
+  width: min(380px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 18px 20px 28px;
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.side-panel p,
+.side-panel h2 {
+  margin: 0;
+}
+.side-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.side-panel-head h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.side-panel .side-panel-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+}
+.side-panel-close:hover {
+  background: var(--raised);
+}
+.side-panel-close svg {
+  width: 16px;
+  height: 16px;
+}
+.muted-note {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.side-panel .policy-source {
+  margin-top: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.side-panel-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.side-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.field-group {
+  min-width: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+}
+.field-group legend {
+  padding: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.field-group:disabled .field-row {
+  opacity: 0.6;
+}
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.field-row input[type='number'] {
+  flex: none;
+  width: 96px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--sunken);
+  color: var(--ink);
+  font: inherit;
+  text-align: right;
+}
+.field-row input.wide {
+  width: 124px;
+}
+.field-row input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-line);
+}
+.field-row input[aria-invalid='true'] {
+  border-color: var(--failed);
+  background: var(--failed-wash);
+  color: var(--failed);
+}
+.side-panel .field-group + .muted-note {
+  margin-top: 16px;
+}
+
+/* Spec Scan */
+.spec-notice {
+  margin-bottom: 16px !important;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--flaky-wash);
+  color: var(--flaky);
+}
+.spec-notice code {
+  overflow-wrap: anywhere;
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.spec-card {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.spec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.spec-head label {
+  font-size: 15px;
+  font-weight: 650;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--ink);
+  font: 400 13px/1.55 var(--mono);
+  resize: vertical;
+}
+.spec-summary {
+  color: var(--ink-3);
+  font-weight: 550;
+}
+.finding {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.finding-rule {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--flaky-wash);
+  color: var(--flaky);
+  font: 550 12px/1.6 var(--mono);
+}
+.finding-rule.is-clean {
+  background: var(--passed-wash);
+  color: var(--passed);
+  font-family: var(--sans);
+}
+.finding-rule.is-notice {
+  background: var(--skipped-wash);
+  color: var(--skipped);
+}
+
+/*
+ * "Analyzing…" (src/busy.ts). The host gets .is-busy only when the Worker
+ * takes longer than about 150 ms: the previous result stays visible but
+ * without colour, and a small chip floats over it. The chip sits in a
+ * zero-height sticky row, so it never moves the layout and stays in view while
+ * the results scroll. Nothing blocks input.
+ */
+.busy-host {
+  position: relative;
+  min-width: 0;
+}
+.busy-anchor {
+  position: sticky;
+  top: 10px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+.busy-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 15px 7px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+.busy-host.is-busy .busy-indicator {
+  opacity: 1;
+  transform: none;
+}
+.busy-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-wash);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+.busy-host.is-busy .busy-spinner {
+  animation: busy-spin 0.8s linear infinite;
+}
+.busy-region {
+  transition: filter 160ms ease-out;
+}
+.busy-host.is-busy > .busy-region {
+  filter: grayscale(1);
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes busy-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+
+/* Room for the policy next to the report */
+@media (min-width: 1100px) {
+  .has-panel main {
+    padding-right: 380px;
+  }
+}
+@media (max-width: 1000px) {
+  .start-grid,
+  .spec-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone has nothing to drag and no folders to pick. */
+.for-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .for-touch {
+    display: inline;
+  }
+  .for-mouse,
+  .site :is(#pick-folder, #open-folder) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .dropzone-main {
+    padding: 24px 16px;
+  }
+  .dropzone-actions .button {
+    flex: 1 1 100%;
+  }
+  .use-card {
+    padding: 18px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-indicator,
+  .busy-region {
+    transition: none;
+  }
+  /* No rotation: a full ring that pulses gently. */
+  .busy-spinner {
+    border-color: var(--accent);
+  }
+  .busy-host.is-busy .busy-spinner {
+    animation: busy-pulse 1.2s ease-in-out infinite alternate;
+  }
+}
+@media print {
+  .site-header,
+  .site-footer,
+  #start,
+  .side-panel {
+    display: none;
+  }
+}

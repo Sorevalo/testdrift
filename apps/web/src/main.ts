@@ -1,48 +1,45 @@
 // Page entry. Holds no analysis logic: reports, policies, and specs go to the
-// Worker, which runs packages/core and answers with ready-to-render views.
+// Worker, which runs packages/core and answers with data that is ready to show.
 import { AnalyzerClient } from './client.js';
-import { CompareRuns } from './compare.js';
+import { wireCopyButtons } from './copy.js';
 import { byId } from './dom.js';
+import { wirePageDrop } from './files.js';
+import { initNavigation } from './navigation.js';
 import { PolicyEditor } from './policy-editor.js';
-import { SingleRun } from './single.js';
+import { ReportPage } from './report-page.js';
 import { SpecScan } from './spec-scan.js';
-import { initTabs } from './tabs.js';
 import { initThemeSwitch } from './theme.js';
 
-const INITIAL_SAMPLE = 'flaky';
-
 initThemeSwitch(document.documentElement, byId('theme-switch', HTMLButtonElement));
-
-// One policy editor serves the Single run and Compare tabs: it moves into the
-// policy slot of whichever of them is shown.
-const policyCard = byId('policy-card', HTMLElement);
-initTabs(byId('mode-tabs', HTMLElement), (panel) => {
-  const slot = panel.querySelector('[data-policy-slot]');
-  if (slot !== null && policyCard.parentElement !== slot) slot.append(policyCard);
-});
+wireCopyButtons(byId('start', HTMLElement));
 
 const client = new AnalyzerClient(new Worker(new URL('./worker/worker.ts', import.meta.url), { type: 'module' }));
 
-const policyText = (): string | null => policy.policyText;
-const single = new SingleRun(client.sender('single'), policyText);
-const compare = new CompareRuns(client.sender('compare'), policyText);
-const spec = new SpecScan(client.sender('spec'));
-const policy = new PolicyEditor(client.sender('policy'), () => {
-  single.rerun();
-  compare.rerun();
+const policy: PolicyEditor = new PolicyEditor(client, () => {
+  report.judge();
+});
+const report: ReportPage = new ReportPage({
+  client,
+  policyText: () => policy.policyText,
+  policyName: () => policy.name,
+  openPolicy: () => {
+    policy.open();
+  },
+});
+new SpecScan(client);
+
+initNavigation({
+  links: [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a[data-view]')],
+  panels: { report: byId('panel-report', HTMLElement), 'spec-scan': byId('panel-spec', HTMLElement) },
+  reportAddress: () => report.address,
 });
 
-client.on('single', (response) => {
-  single.handle(response);
-});
-client.on('compare', (response) => {
-  compare.handle(response);
-});
-client.on('spec', (response) => {
-  spec.handle(response);
-});
-client.on('policy', (response) => {
-  policy.handle(response);
+wirePageDrop(byId('drop-overlay', HTMLElement), (target, files) => {
+  // A report dropped on Spec Scan is still a report.
+  if (byId('panel-report', HTMLElement).hidden) location.hash = '#/overview';
+  if (target === 'baseline') report.setBaseline(files);
+  else if (target === 'history') report.addHistory(files);
+  else report.open(files);
 });
 
-single.analyze({ kind: 'sample', sample: INITIAL_SAMPLE });
+report.openSample('broken');

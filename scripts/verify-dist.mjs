@@ -15,8 +15,8 @@
  *   /terms.html), and resolves to a file in dist;
  * - the JavaScript contains none of the forbidden APIs, except entries in
  *   JS_ALLOW_LIST;
- * - size budgets: index.html <= 30 kB, all JS <= 45 kB gzip (Worker and
- *   samples included), all CSS <= 12 kB gzip, no file > 500 kB.
+ * - size budgets: index.html <= 30 kB, all JS <= 110 kB gzip (Worker, report
+ *   viewer, and examples included), all CSS <= 12 kB gzip, no file > 500 kB.
  *
  * Sizes use 1 kB = 1000 bytes, as Vite reports them; gzip uses zlib's default
  * level. Exits 1 when a check fails.
@@ -34,7 +34,7 @@ export const REQUIRED_FILES = Object.freeze(['_headers', 'index.html', 'terms.ht
 
 export const BUDGETS = Object.freeze({
   indexHtmlBytes: 30_000,
-  jsGzipBytes: 45_000,
+  jsGzipBytes: 110_000,
   cssGzipBytes: 12_000,
   fileBytes: 500_000,
 });

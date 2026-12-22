@@ -5,11 +5,11 @@ import { MAX_SPEC_SCAN_CHARS, MAX_SPEC_SCAN_LINE_CHARS } from '@sorevalo/testdri
 import { describe, expect, it } from 'vitest';
 import type { WorkerResponse } from '../src/protocol.js';
 import { SPEC_SAMPLES, SPEC_SAMPLE_NAMES, isSpecSampleName } from '../src/spec-samples.js';
-import { handleRequest } from '../src/worker/handle.js';
-import { SAMPLE_TEXTS } from '../src/worker/samples.js';
+import { RequestHandler } from '../src/worker/handle.js';
+import { SAMPLES } from '../src/worker/samples.js';
 
 function scan(source: string): Promise<WorkerResponse> {
-  return handleRequest({ type: 'scan-spec', requestId: 9, source }, { samples: SAMPLE_TEXTS });
+  return new RequestHandler(SAMPLES).handle({ type: 'scan-spec', requestId: 9, source });
 }
 
 async function findings(source: string): Promise<string[]> {
