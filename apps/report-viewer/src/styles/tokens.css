@@ -1,0 +1,82 @@
+/*
+ * Colours of the TestDrift report, Night (default) and Day. Vermilion is the
+ * brand: the logo and the one primary button. Selection and links are indigo,
+ * so nothing that is merely selected looks like a failure. Status colours
+ * come with an icon or a word everywhere, and the chart colours were checked
+ * for colour-blind separation on both surfaces.
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0e1b;
+  --surface: #121629;
+  --raised: #1a1f38;
+  --sunken: #0d1020;
+  --line: #262c4a;
+  --line-strong: #3c4470;
+  --ink: #f1f1f6;
+  --ink-2: #b4b9cf;
+  --ink-3: #8f95b2;
+  --accent: #a5b4ff;
+  --accent-wash: rgb(129 146 255 / 0.16);
+  --accent-line: #6474d8;
+  --primary: #ff6a47;
+  --primary-ink: #0d1020;
+  --passed: #5fd39b;
+  --passed-wash: rgb(76 195 138 / 0.15);
+  --failed: #ff8f8f;
+  --failed-wash: rgb(255 99 99 / 0.15);
+  --flaky: #f7bf5c;
+  --flaky-wash: rgb(245 181 71 / 0.15);
+  --skipped: #a3a9c4;
+  --skipped-wash: rgb(154 161 189 / 0.15);
+  --fill-passed: #46a77d;
+  --fill-failed: #e5484d;
+  --fill-flaky: #f5a524;
+  --fill-skipped: #6b7296;
+  --fill-neutral: #5b6aa8;
+  --fill-retry: #8f9de0;
+  --track: #222847;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --raised: #f4f1ea;
+  --sunken: #faf8f4;
+  --line: #e6e1d6;
+  --line-strong: #c9c2b2;
+  --ink: #121629;
+  --ink-2: #454b61;
+  --ink-3: #5f657c;
+  --accent: #3443b0;
+  --accent-wash: rgb(56 70 184 / 0.09);
+  --accent-line: #8e98e0;
+  --primary: #121629;
+  --primary-ink: #ffffff;
+  --passed: #146c43;
+  --passed-wash: rgb(20 108 67 / 0.1);
+  --failed: #b4232a;
+  --failed-wash: rgb(180 35 42 / 0.09);
+  --flaky: #8a4600;
+  --flaky-wash: rgb(217 119 6 / 0.12);
+  --skipped: #555b70;
+  --skipped-wash: rgb(85 91 112 / 0.1);
+  --fill-passed: #30a46c;
+  --fill-failed: #cd2b31;
+  --fill-flaky: #d97706;
+  --fill-skipped: #9aa0b5;
+  --fill-neutral: #6f7dbd;
+  --fill-retry: #a9b3dd;
+  --track: #ebe7dd;
+  --shadow: 0 1px 2px rgb(18 22 41 / 0.06), 0 12px 28px -20px rgb(18 22 41 / 0.25);
+}
+
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  /* Height of anything fixed above the report, so sticky parts stop below it. */
+  --sticky-top: 0px;
+}

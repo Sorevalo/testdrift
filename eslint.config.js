@@ -115,6 +115,9 @@ export default defineConfig(
     'playwright-report/',
     'blob-report/',
     'bench-results/',
+    // The built report viewer (apps/report-viewer).
+    'packages/cli/viewer/',
+    '**/testdrift-report/',
     '.wrangler/',
     // Deliberately bad lint fixtures: excluded from the green lint pass and
     // asserted negatively in tests (AGENTS.md §5).
@@ -175,7 +178,7 @@ export default defineConfig(
   {
     // The web app and its tests: typed linting like the packages. Each of
     // src, src/worker, test and e2e has its own tsconfig (DOM vs. WebWorker libs).
-    files: ['apps/web/src/**/*.ts', 'apps/web/test/**/*.ts', 'apps/web/e2e/**/*.ts'],
+    files: ['apps/web/src/**/*.ts', 'apps/web/test/**/*.ts', 'apps/web/e2e/**/*.ts', 'apps/report-viewer/src/**/*.ts', 'apps/report-viewer/test/**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -185,8 +188,9 @@ export default defineConfig(
     },
   },
   {
-    // DOM safety, enforced at source level (AGENTS.md §8).
-    files: ['apps/web/src/**/*.ts'],
+    // DOM safety, enforced at source level (AGENTS.md §8). A report is untrusted
+    // input, in the web app and in the generated page alike.
+    files: ['apps/web/src/**/*.ts', 'apps/report-viewer/src/**/*.ts'],
     rules: {
       'no-eval': 'error',
       'no-implied-eval': 'off',
