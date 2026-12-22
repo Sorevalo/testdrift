@@ -22,11 +22,11 @@ The report is where testers spend their time. A tool that only judges it is a se
 3. **One viewer, two hosts.** `apps/report-viewer` (private) holds the interface in TypeScript and CSS without a framework or any dependency. A small `ReportHost` interface provides the details of a test and the address of a file. Vite builds it into one script and one stylesheet inside the CLI package; the web app bundles the same sources.
 4. **The generated page is one HTML file with a hash-based policy.** Its script and stylesheet are inline, because a file opened from disk cannot load modules or read other files. A `<meta>` Content-Security-Policy starts from `default-src 'none'` and allows exactly these two by SHA-256, plus images and videos next to the page. This is the only place where TestDrift writes inline code; ADR 0002 stays in force for the web app. Data is stored as compressed blocks, details of 100 tests each, unpacked when a test is opened.
 5. **Attachments are untrusted paths.** The CLI copies files only from the `data/` folder of an HTML report, or below the working directory or the report's folder for a JSON report, after resolving links. The web app never gives a file a type that a browser would run.
-6. **A reporter instead of a new package.** `testdrift/reporter` is an export of the CLI package. It describes Playwright's types itself instead of importing them, and a test checks them against the installed version.
+6. **A reporter instead of a new package.** `testdrift/reporter` is an export of the CLI package. It describes Playwright's types itself instead of importing them, and a test checks them against the installed version. The copy of the run that it saves for the next comparison is written field by field: on CI Playwright adds the author's e-mail address and the diff of the pull request to the metadata, and a report is a file that people pass on.
 7. **Tests are paired by file, titles, and project** (`identity.ts`), which both formats and every set of projects agree on. The published `id` of a test does not change.
 8. **History is a file.** `history.json` holds one letter and one duration per test and run. No server, no account; a team keeps it in a CI cache, in the repository, or nowhere.
 9. **Shards are joined from ordinary reports.** Reports without a common test that started close together are the parts of one run. Reports that share tests are different runs and are compared, never joined.
-10. **The web app opens what people have:** the report folder, `index.html`, a JSON report, the ZIP file of a CI artifact, or several runs at once. Archives are read from their directory, entry by entry, with the platform's inflater. The policy for the page allows `blob:` images and videos, which come from memory; `connect-src 'none'` stays.
+10. **The web app opens what people have:** the report folder, `index.html`, a JSON report, the ZIP file of a CI artifact, or several runs at once. Archives are read from their directory, entry by entry, with the platform's inflater. The policy for the page allows `blob:` images and videos, which come from memory; `connect-src 'none'` stays. Once the page has loaded it requests nothing, not even from its own site. That includes the examples, whose screenshots are inside the script.
 11. **Colour.** Selection and links are indigo. Vermilion, the brand colour, is kept for the logo and the one primary button, because next to a verdict it read as an error. Statuses differ in shape and word as well as in colour.
 
 ## Consequences
@@ -34,7 +34,7 @@ The report is where testers spend their time. A tool that only judges it is a se
 - **Positive:** a tester can stay in one page from the first look to the bug report, and the team reads causes in the pull request.
 - **Positive:** teams on older Playwright versions, and teams that shard without blob reports, can use it without changing their setup.
 - **Positive:** the page is smaller than the report it replaces: 93 kB against 534 kB for the demo's 25 tests, with the same errors and steps.
-- **Negative:** the CLI package grew from 14.6 kB to 58.4 kB packed, core from 43.5 kB to 76.0 kB, and the web app's scripts from 35.8 kB to 98.0 kB gzip (of which the example run is about 35 kB). The budget of the web app was raised to 110 kB.
+- **Negative:** the CLI package grew from 14.6 kB to 60.1 kB packed, core from 43.5 kB to 77.1 kB, and the web app's scripts from 35.8 kB to 143.0 kB gzip (of which the example run is about 35 kB and its screenshots 44 kB). The budget of the web app was raised to 150 kB.
 - **Negative:** the main thread of the web app now contains core's formatting helpers next to the Worker's copy. Parsing and judging stay in the Worker.
 - **Negative:** headlines and fingerprints follow the wording of Playwright's messages. A new wording falls back to the first line of the error, which still groups equal messages.
 - **Negative:** traces open in Playwright's trace viewer, not in the report.
@@ -44,5 +44,6 @@ The report is where testers spend their time. A tool that only judges it is a se
 
 - **Extend Playwright's own report:** rejected; it has no plugin interface, and its bundle is third-party code.
 - **A web component library or a framework for the viewer:** rejected; the page is one file that must stay small and work from disk, and the views are lists, bars, and text.
+- **The example's screenshots as files of the site,** loaded when a test is opened: rejected; it saves 44 kB, but whoever watches the network tab cannot tell such a request from an upload, and the promise that nothing leaves the browser has to be checkable at a glance.
 - **A server or a hosted history:** rejected; reports of the target users may not leave their machines.
 - **Parallel slots guessed for HTML reports** to fill worker metrics: rejected; the timeline packs attempts into lanes and says so, but a metric must be recorded, not inferred.

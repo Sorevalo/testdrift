@@ -63,6 +63,8 @@ A test copies as a re-run command, a bug report in Markdown, or a prompt for an 
 
 It can stand next to other reporters, and works with `npx playwright merge-reports --reporter=testdrift/reporter ./blob-report`. The folder also holds `report.json`, a small copy of the run, so an earlier `testdrift-report/` can be the `baseline` of the next one.
 
+That copy names every field it holds. On CI Playwright also gives a reporter the author's name and e-mail address and the diff of the pull request; none of it is written, and neither are console output or folders of your machine.
+
 ### `testdrift report`
 
 ```text
