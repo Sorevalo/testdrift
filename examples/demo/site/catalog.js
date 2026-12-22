@@ -1,7 +1,10 @@
 // @ts-check
 import { PRODUCTS, byId, formatAmount } from './products.js';
 
-const query = (new URLSearchParams(window.location.search).get('q') ?? '').trim().toLowerCase();
+const parameters = new URLSearchParams(window.location.search);
+const query = (parameters.get('q') ?? '').trim().toLowerCase();
+/** In fixture mode, `?outage=1` simulates a product service that is down. */
+const outage = parameters.get('outage') === '1';
 const category = byId('category', HTMLSelectElement);
 const sort = byId('sort', HTMLSelectElement);
 const summary = byId('summary', HTMLParagraphElement);
@@ -15,6 +18,10 @@ const COMPARATORS = {
 };
 
 function render() {
+  if (outage) {
+    summary.textContent = 'Products are not available right now.';
+    return;
+  }
   const comparator = COMPARATORS[sort.value] ?? COMPARATORS.name;
   const products = PRODUCTS.filter(
     (product) =>

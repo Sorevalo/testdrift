@@ -9,6 +9,9 @@ const SHIPPING = new Map([
 /** In fixture mode, `?broken=1` simulates a failing order service. */
 const broken = new URLSearchParams(window.location.search).get('broken') === '1';
 
+/** In fixture mode, `?shipping=lost` simulates a total that ignores the shipping cost. */
+const shippingLost = new URLSearchParams(window.location.search).get('shipping') === 'lost';
+
 const form = byId('checkout-form', HTMLFormElement);
 const confirmation = byId('confirmation', HTMLElement);
 const failure = byId('failure', HTMLParagraphElement);
@@ -31,7 +34,7 @@ function selectedShipping() {
 function renderTotals() {
   const shipping = selectedShipping();
   output('shipping-total').textContent = formatAmount(shipping);
-  output('order-total').textContent = formatAmount(ITEMS_TOTAL + shipping);
+  output('order-total').textContent = formatAmount(shippingLost ? ITEMS_TOTAL : ITEMS_TOTAL + shipping);
 }
 
 /**

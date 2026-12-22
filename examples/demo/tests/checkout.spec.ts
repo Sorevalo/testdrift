@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkoutPath } from './support/demo.js';
+import { checkoutPath, shippingPath } from './support/demo.js';
 
 async function fillValidOrder(page: Page): Promise<void> {
   await page.getByLabel('Full name').fill('Ada Example');
@@ -36,7 +36,7 @@ test.describe('checkout', () => {
   });
 
   test('adds the express shipping cost to the total', { tag: '@regression' }, async ({ page }) => {
-    await page.goto('/checkout.html');
+    await page.goto(shippingPath());
     await page.getByLabel('Express (9.90)').check();
     await expect(page.getByTestId('order-total')).toHaveText('49.90');
   });
