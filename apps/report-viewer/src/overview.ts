@@ -221,7 +221,7 @@ function timeCard({ model, go }: ViewerContext): HTMLElement {
                     },
                   },
                 },
-                h('span', { class: 'slow-title', text: test.title, attrs: { title: `${test.file} · ${test.project}` } }),
+                h('span', { class: 'slow-title', text: test.title, attrs: { title: [test.file, test.project].filter((part) => part !== '').join(' · ') } }),
                 h('span', { class: 'slow-time', text: duration(test.latencyMs) }),
                 meter((test.latencyMs ?? 0) / longest),
               ),

@@ -1,7 +1,8 @@
-// Where a test failed, and how a report names files without naming the person
-// on whose machine the tests ran.
+// Where a test failed, and how a report names tests, projects, and files,
+// without naming the person on whose machine the tests ran.
 import { describe, expect, it } from 'vitest';
-import { analyzeReports, buildTestDetails, describeFailure, failingPlace, readPlaywrightReport, type TestCase } from '../src/index.js';
+import { keyLabel } from '../src/identity.js';
+import { EMPTY_HISTORY, addToHistory, analyzeReports, buildReportModel, buildTestDetails, describeFailure, failingPlace, readPlaywrightReport, testLabel, type PlaywrightRun, type TestCase } from '../src/index.js';
 import { report, spec, type JsonRecord } from './helpers.js';
 
 const ROOT = '/Users/ana/shop/e2e/tests';
@@ -49,6 +50,33 @@ describe('a run that the reporter saved', () => {
     const [error] = buildTestDetails(test, '..').attempts[0]?.errors ?? [];
     expect(error?.location).toBe('../pages/cart.ts:12');
     expect(error?.stack.map((line) => line.trim())).toEqual(['at pay (../pages/cart.ts:12:3)', 'at a.spec.ts:7:5']);
+  });
+});
+
+describe('a configuration without projects', () => {
+  // Playwright then runs one project with an empty name.
+  const entry = spec({ title: 'pays', project: '', status: 'unexpected', results: [{ status: 'failed', error: { message: 'Error: boom' } }] });
+  const analysis = analyzeReports({ reportText: JSON.stringify(report([entry])) });
+
+  it('leaves no empty brackets where a test is named', () => {
+    const [test] = analysis.current.run.tests;
+    if (test === undefined) throw new Error('no test');
+    expect(testLabel(test)).toMatch(/ › pays$/);
+    expect(analysis.markdown).toContain(' › pays\n');
+    expect(analysis.markdown).not.toContain('\\[\\]');
+  });
+
+  it('nor in the history, whose keys keep them', () => {
+    const { run } = analysis.current;
+    const facts = { verdict: 'FAIL', label: null } as const;
+    const earlier: PlaywrightRun = { ...run, info: { ...run.info, startMs: 1 } };
+    const history = addToHistory(addToHistory(EMPTY_HISTORY, earlier, facts), { ...run, info: { ...run.info, startMs: 2 } }, facts);
+    expect([...(history.runs[0]?.tests.keys() ?? [])]).toEqual([expect.stringMatching(/ › pays \[\]$/)]);
+    expect(buildReportModel(analysis, { title: 'shop', history }).history?.trends.map((trend) => trend.label)).toEqual([expect.stringMatching(/ › pays$/)]);
+  });
+
+  it('only at the end of a key, also for a repeated test', () => {
+    expect(['a.spec.ts › b []', 'a.spec.ts › b [] #2', 'a.spec.ts › b [] [chromium]', 'a.spec.ts › b [chromium]'].map(keyLabel)).toEqual(['a.spec.ts › b', 'a.spec.ts › b #2', 'a.spec.ts › b [] [chromium]', 'a.spec.ts › b [chromium]']);
   });
 });
 

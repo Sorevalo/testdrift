@@ -97,7 +97,10 @@ function groupedLabels(tests: readonly TestCase[]): string[] {
     const place = [test.file, ...test.titlePath].join(' › ');
     projects.set(place, [...(projects.get(place) ?? []), test.projectName]);
   }
-  return [...projects].map(([place, names]) => escapeMarkdown(`${place} [${names.join(', ')}]`));
+  return [...projects].map(([place, names]) => {
+    const named = names.filter((name) => name !== '');
+    return escapeMarkdown(named.length === 0 ? place : `${place} [${named.join(', ')}]`);
+  });
 }
 
 function problemList(problems: readonly Problem[], testsOf: (problem: Problem) => readonly TestCase[], isNew: ReadonlySet<string>): string[] {
