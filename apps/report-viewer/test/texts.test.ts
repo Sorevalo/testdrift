@@ -47,8 +47,12 @@ describe('a bug report', () => {
 });
 
 describe('a prompt for an assistant', () => {
-  it('is the bug report with instructions, and the page snapshot when Playwright saved one', () => {
-    const attachment: AttachmentView = { name: 'error-context', contentType: 'text/markdown', kind: 'text', path: null, base64: null, text: '# Page snapshot\n\n```yaml\n- heading "Shop"\n```\n\n# Test source\n\nsecret' };
+  // Both forms that Playwright 1.65 writes: after a timeout, and after a failed assertion.
+  it.each([
+    '# Page snapshot\n\n```yaml\n- heading "Shop"\n```\n\n# Test source\n\nsecret',
+    '# Instructions\n\n- Explain why.\n\n# Error details\n\n```\nError: secret\n```\n\n```yaml\n- heading "Shop"\n```\n\n# Test source\n\n```ts\nsecret\n```',
+  ])('is the bug report with instructions, and the page that Playwright saved', (context) => {
+    const attachment: AttachmentView = { name: 'error-context', contentType: 'text/markdown', kind: 'text', path: null, base64: null, text: context };
     const withContext = { ...details, attempts: [...details.attempts.slice(0, -1), attempt({ ...details.attempts.at(-1), attachments: [attachment] })] };
     const at = mainAttempt(withContext);
     const text = promptText(MODEL, test, withContext, at);

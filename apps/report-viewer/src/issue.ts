@@ -88,13 +88,24 @@ export function issueText(model: ReportModel, test: TestView, details: TestDetai
   return `${sections.filter((section) => section !== null).join('\n\n')}\n`;
 }
 
-/** A prompt with everything the report knows; the page snapshot comes from Playwright's `error-context`. */
+/**
+ * What the page held when the test failed, from the `error-context` file that
+ * Playwright attaches: a section of its own, or, after a failed assertion,
+ * the YAML block below the error.
+ */
+function pageSnapshot(context: string): string | null {
+  const section = (title: string): string => new RegExp(`(?:^|\\n)# ${title}\\n+([\\s\\S]*?)(?=\\n# |$)`).exec(context)?.[1]?.trim() ?? '';
+  const own = section('Page snapshot');
+  return own === '' ? (/```yaml\n[\s\S]*?\n```/.exec(section('Error details'))?.[0] ?? null) : own;
+}
+
+/** A prompt with everything the report knows. */
 export function promptText(model: ReportModel, test: TestView, details: TestDetails, attemptIndex: number): string {
   const context = details.attempts[attemptIndex]?.attachments.find((attachment) => attachment.name === 'error-context')?.text ?? null;
-  const snapshot = context === null ? null : /(?:^|\n)# Page snapshot\n+([\s\S]*?)(?=\n# |$)/.exec(context)?.[1]?.trim();
+  const snapshot = context === null ? null : pageSnapshot(context);
   return [
     'A Playwright test fails. Find the most likely cause and suggest a fix. Say whether the test or the application is wrong, prefer web-first assertions, and do not add fixed waits.',
     issueText(model, test, details, attemptIndex).trimEnd(),
-    ...(snapshot === undefined || snapshot === null || snapshot === '' ? [] : [`**Page at the moment of the failure**\n\n${snapshot}`]),
+    ...(snapshot === null ? [] : [`**Page at the moment of the failure**\n\n${snapshot}`]),
   ].join('\n\n');
 }
