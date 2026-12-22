@@ -1,5 +1,5 @@
 // Input format detection and the format-independent report parser.
-import { HTML_REPORT_ID, HTML_REPORT_MARKER, parsePlaywrightHtmlReport, unsupportedHtmlReport } from './html-report.js';
+import { HTML_REPORT_ID, hasHtmlReportData, parsePlaywrightHtmlReport, unsupportedHtmlReport } from './html-report.js';
 import { parsePlaywrightReport, type ParseReportOptions, type PlaywrightRun, type ReportFormat } from './report.js';
 
 const BYTE_ORDER_MARK = 0xfeff;
@@ -23,7 +23,7 @@ export function detectReportFormat(text: string): ReportFormat {
   let index = text.charCodeAt(0) === BYTE_ORDER_MARK ? 1 : 0;
   while (index < text.length && isAsciiWhitespace(text.charCodeAt(index))) index++;
   if (text.charCodeAt(index) !== LESS_THAN) return 'json';
-  if (text.includes(HTML_REPORT_MARKER)) return 'html';
+  if (hasHtmlReportData(text)) return 'html';
   if (text.includes(HTML_REPORT_ID)) throw unsupportedHtmlReport();
   return 'json';
 }

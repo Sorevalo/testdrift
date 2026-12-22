@@ -13,6 +13,8 @@ export interface AnalyzeInput {
   readonly baselineText?: string | undefined;
   /** Optional policy JSON; omitted values use {@link DEFAULT_POLICY}. */
   readonly policyText?: string | undefined;
+  /** Also read steps, attachments, and console output of the judged report, for the report viewer. The verdict and the Markdown do not change. */
+  readonly details?: boolean | undefined;
 }
 
 export interface AnalyzedRun {
@@ -38,12 +40,12 @@ export interface Analysis {
 export function analyzeReports(input: AnalyzeInput): Analysis {
   const policy = input.policyText === undefined ? DEFAULT_POLICY : parsePolicy(input.policyText);
   const { maxReportBytes, minSampleForPercentiles } = policy.limits;
-  const analyze = (text: string, subject: string): AnalyzedRun => {
-    const run = parseReport(text, { maxReportBytes, subject });
+  const analyze = (text: string, subject: string, details: boolean): AnalyzedRun => {
+    const run = parseReport(text, { maxReportBytes, subject, details });
     return { run, metrics: computeMetrics(run, { minSampleForPercentiles }) };
   };
-  const current = analyze(input.reportText, 'report');
-  const baseline = input.baselineText === undefined ? null : analyze(input.baselineText, 'baseline report');
+  const current = analyze(input.reportText, 'report', input.details ?? false);
+  const baseline = input.baselineText === undefined ? null : analyze(input.baselineText, 'baseline report', false);
   const comparison = baseline === null ? null : compareRuns(baseline.run, current.run, { minSampleForPercentiles });
   const evaluation = evaluatePolicy({ run: current.run, metrics: current.metrics, policy, comparison: comparison ?? undefined });
   const markdown = renderMarkdown({ metrics: current.metrics, evaluation, comparison: comparison ?? undefined });

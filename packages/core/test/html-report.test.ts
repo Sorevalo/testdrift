@@ -87,7 +87,7 @@ describe('mapping', () => {
   });
 
   it('maps attempts with a null parallel slot and the first error line', () => {
-    expect(run.tests[0]?.attempts).toEqual([
+    expect(run.tests[0]?.attempts).toMatchObject([
       { status: 'failed', durationMs: 300, retry: 0, workerIndex: 1, parallelIndex: null, annotations: [], errorMessage: 'Error: boom' },
       { status: 'passed', durationMs: 120, retry: 1, workerIndex: 4, parallelIndex: null, annotations: [{ type: 'note' }], errorMessage: null },
     ]);
@@ -155,7 +155,6 @@ describe('ParseError for HTML input', () => {
     ['testId', '$.tests[0].testId'],
     ['outcome', '$.tests[0].outcome'],
     ['path', '$.tests[0].path'],
-    ['tags', '$.tests[0].tags'],
     ['results', '$.tests[0].results'],
   ])('rejects a test without %s', (key, path) => {
     const test = htmlTest();

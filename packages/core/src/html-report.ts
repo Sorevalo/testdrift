@@ -1,19 +1,23 @@
-// Reads the Playwright HTML report (`playwright-report/index.html`, Playwright
-// 1.65.1): a base64 ZIP archive in a <template> element at the end of the
-// file, holding `report.json` and one `<fileId>.json` per spec file. The data
-// is mapped into the same normalized model as the JSON report. Fields that
-// can hold private details (`metadata`, `options`, `machines`, attachments,
-// steps, code frames) are never read.
+// Reads the Playwright HTML report (`playwright-report/index.html`): a base64
+// ZIP archive at the end of the file, holding `report.json` and one
+// `<fileId>.json` per spec file. The data is mapped into the same normalized
+// model as the JSON report. Playwright changed the element around the archive
+// twice, and a few fields with it; HTML_CONTAINERS lists the three forms.
+// `options`, `machines`, and most of `metadata` are never read; steps,
+// attachments, and commit data only with `details`.
 import { decodeBase64 } from './base64.js';
 import { containerError, containerFail } from './container.js';
+import { readDetails, readErrors, readTime } from './details.js';
 import { ParseError } from './errors.js';
-import { describeJsonType, parseJsonText, pathIndex, pathKey, type JsonObject } from './json.js';
+import { describeJsonType, getOwn, isJsonObject, parseJsonText, pathIndex, pathKey, type JsonObject } from './json.js';
 import { DEFAULT_POLICY } from './policy.js';
 import {
   ATTEMPT_STATUSES,
   ShapeReader,
   TEST_STATUSES,
   firstLine,
+  readLine,
+  readRunInfo,
   unknownStatus,
   type Attempt,
   type AttemptStatus,
@@ -24,11 +28,48 @@ import {
 } from './report.js';
 import { REPORT_ENTRY, isFileId, readZipDirectory, readZipEntry, type ZipEntry } from './zip.js';
 
-/** The exact opening of the data block; it must occur exactly once. */
-export const HTML_REPORT_MARKER = '<template id="playwrightReportBase64">data:application/zip;base64,';
-/** The element id alone, which also occurs inside Playwright's viewer code. */
+/** How Playwright wraps the archive: the exact text before and after the base64 data. */
+interface HtmlContainer {
+  readonly open: string;
+  /** Contains a character that base64 cannot, so its first occurrence ends the data. */
+  readonly close: string;
+}
+
+/**
+ * The three forms, newest first. Read in Playwright's HTML reporter at the
+ * release tags; the last one is a string in a script that the older viewers
+ * decode themselves.
+ */
+const HTML_CONTAINERS: readonly HtmlContainer[] = [
+  // Playwright 1.60 and later.
+  { open: '<template id="playwrightReportBase64">data:application/zip;base64,', close: '</template>' },
+  // Playwright 1.55 to 1.58.
+  { open: '<script id="playwrightReportBase64" type="application/zip">data:application/zip;base64,', close: '</script>' },
+  // Playwright 1.54 and earlier (read back to 1.30).
+  { open: '<script>\nwindow.playwrightReportBase64 = "data:application/zip;base64,', close: '";</script>' },
+];
+/** The name alone, which also occurs inside Playwright's viewer code. */
 export const HTML_REPORT_ID = 'playwrightReportBase64';
-const TEMPLATE_END = '</template>';
+
+/** True when the text holds a data block in one of the supported forms. */
+export function hasHtmlReportData(text: string): boolean {
+  return HTML_CONTAINERS.some((container) => text.includes(container.open));
+}
+
+/** Finds the one data block; undefined when there is none. */
+function findDataBlock(text: string, subject: string): { readonly start: number; readonly end: number } | undefined {
+  let found: { readonly start: number; readonly close: string } | undefined;
+  for (const { open, close } of HTML_CONTAINERS) {
+    for (let at = text.indexOf(open); at !== -1; at = text.indexOf(open, at + open.length)) {
+      if (found !== undefined) throw containerError(subject, 'ambiguous report: more than one data block');
+      found = { start: at + open.length, close };
+    }
+  }
+  if (found === undefined) return undefined;
+  const end = text.indexOf(found.close, found.start);
+  if (end === -1) throw containerError(subject, 'truncated report: the data block has no end');
+  return { start: found.start, end };
+}
 
 /** The error for a `<`-document that names the data block but not in the supported form. */
 export function unsupportedHtmlReport(): ParseError {
@@ -53,7 +94,7 @@ function readStringArray(reader: ShapeReader, object: JsonObject, key: string, p
   });
 }
 
-function readAttempt(reader: ShapeReader, value: unknown, path: string): Attempt {
+function readAttempt(reader: ShapeReader, value: unknown, path: string, details: boolean): Attempt {
   const result = reader.object(value, path);
   const status = reader.string(result, 'status', path);
   if (!ATTEMPT_STATUSES.has(status)) {
@@ -61,22 +102,37 @@ function readAttempt(reader: ShapeReader, value: unknown, path: string): Attempt
   }
   const durationMs = reader.number(result, 'duration', path, { min: 0, integer: false });
   const retry = reader.number(result, 'retry', path, { min: 0, integer: true });
-  const workerIndex = reader.number(result, 'workerIndex', path, { min: -1, integer: true });
+  // Recorded since Playwright 1.60; -1, as for an attempt that never ran on a worker, before that.
+  const workerIndex = Object.hasOwn(result, 'workerIndex') ? reader.number(result, 'workerIndex', path, { min: -1, integer: true }) : -1;
   const annotations = reader.annotations(result, path);
   const errorsPath = pathKey(path, 'errors');
   const errors = reader.array(reader.requiredKey(result, 'errors', path), errorsPath);
   let errorMessage: string | null = null;
   if (errors.length > 0) {
+    // A string up to Playwright 1.54, an object with a message since.
+    const [first] = errors;
     const errorPath = pathIndex(errorsPath, 0);
-    const message = reader.optionalString(reader.object(errors[0], errorPath), 'message', errorPath);
+    const message = typeof first === 'string' ? first : reader.optionalString(reader.object(first, errorPath), 'message', errorPath);
     errorMessage = message === undefined ? '' : firstLine(message);
   }
-  return { status: status as AttemptStatus, durationMs, retry, workerIndex, parallelIndex: null, annotations, errorMessage };
+  return {
+    status: status as AttemptStatus,
+    durationMs,
+    retry,
+    workerIndex,
+    parallelIndex: null,
+    annotations,
+    errorMessage,
+    startMs: readTime(result, 'startTime'),
+    errors: readErrors(result, null),
+    details: details ? readDetails(result, null, false) : null,
+  };
 }
 
 interface EntryContext {
   readonly reader: ShapeReader;
   readonly file: string;
+  readonly details: boolean;
   readonly identities: Map<string, number>;
   readonly tests: TestCase[];
 }
@@ -90,8 +146,8 @@ function readTest(context: EntryContext, value: unknown, path: string): void {
   const projectName = reader.string(test, 'projectName', path);
   // `path` holds the describe titles; Playwright already leaves out the project, the file, and empty titles.
   const describeTitles = readStringArray(reader, test, 'path', path);
-  // HTML tags carry a leading `@` (`@smoke`), JSON tags do not (`smoke`).
-  const tags = readStringArray(reader, test, 'tags', path).map((tag) => (tag.startsWith('@') ? tag.slice(1) : tag));
+  // HTML tags carry a leading `@` (`@smoke`), JSON tags do not (`smoke`). Reports from before tags existed have none.
+  const tags = (Object.hasOwn(test, 'tags') ? readStringArray(reader, test, 'tags', path) : []).map((tag) => (tag.startsWith('@') ? tag.slice(1) : tag));
   const outcome = reader.string(test, 'outcome', path);
   const status = TEST_STATUSES.get(outcome);
   if (status === undefined) throw reader.fail(pathKey(path, 'outcome'), unknownStatus('test', outcome, TEST_STATUSES.keys()));
@@ -99,7 +155,8 @@ function readTest(context: EntryContext, value: unknown, path: string): void {
   const resultsPath = pathKey(path, 'results');
   const attempts = reader
     .array(reader.requiredKey(test, 'results', path), resultsPath)
-    .map((result, index) => readAttempt(reader, result, pathIndex(resultsPath, index)));
+    .map((result, index) => readAttempt(reader, result, pathIndex(resultsPath, index), context.details));
+  const location = getOwn(test, 'location');
   const baseId = `${specId}|${projectName}`;
   const seen = (context.identities.get(baseId) ?? 0) + 1;
   context.identities.set(baseId, seen);
@@ -108,6 +165,7 @@ function readTest(context: EntryContext, value: unknown, path: string): void {
     specId,
     projectName,
     file: context.file,
+    line: isJsonObject(location) ? readLine(location, 'line') : null,
     title,
     titlePath: [...describeTitles, title],
     tags,
@@ -122,8 +180,12 @@ function entrySubject(subject: string, name: string): string {
 }
 
 function readStats(reader: ShapeReader, root: JsonObject): RunStats {
-  const durationMs = reader.number(root, 'duration', '$', { min: 0, integer: false });
   const stats = reader.object(reader.requiredKey(root, 'stats', '$'), '$.stats');
+  // The oldest reports keep the wall time in `stats`.
+  const inStats = !Object.hasOwn(root, 'duration') && Object.hasOwn(stats, 'duration');
+  const durationMs = inStats
+    ? reader.number(stats, 'duration', '$.stats', { min: 0, integer: false })
+    : reader.number(root, 'duration', '$', { min: 0, integer: false });
   const count = (key: string): number => reader.number(stats, key, '$.stats', { min: 0, integer: true });
   return { startTime: null, durationMs, expected: count('expected'), skipped: count('skipped'), unexpected: count('unexpected'), flaky: count('flaky') };
 }
@@ -151,7 +213,8 @@ function readFileReferences(reader: ShapeReader, root: JsonObject, entries: Read
 }
 
 /**
- * Parses the Playwright HTML report (`index.html`) of Playwright 1.65.1.
+ * Parses the Playwright HTML report (`index.html`), tested with Playwright
+ * 1.65.1; the older wrappers follow Playwright's source back to 1.30.
  * Applies the same secondary size guard as the JSON parser, then reads the
  * data block, the archive, and its entries one at a time. Every problem is a
  * {@link ParseError}: `container` for the data block and the archive, `size`
@@ -166,18 +229,13 @@ export function parsePlaywrightHtmlReport(text: string, options: ParseReportOpti
   if (text.length > limit) {
     throw new ParseError(`The ${subject} is larger than the limit of ${String(limit)} bytes.`, { kind: 'size', path: '$' });
   }
-  const markerAt = text.indexOf(HTML_REPORT_MARKER);
-  if (markerAt === -1) {
+  const block = findDataBlock(text, subject);
+  if (block === undefined) {
     if (text.includes(HTML_REPORT_ID)) throw unsupportedHtmlReport();
     throw containerError(subject, 'no Playwright report data block found');
   }
-  const start = markerAt + HTML_REPORT_MARKER.length;
-  if (text.indexOf(HTML_REPORT_MARKER, start) !== -1) throw containerError(subject, 'ambiguous report: more than one data block');
-  // Base64 cannot contain `<`, so the first `</template>` ends the payload.
-  const end = text.indexOf(TEMPLATE_END, start);
-  if (end === -1) throw containerError(subject, 'truncated report: the data block has no end');
-
-  const bytes = decodeBase64(text, start, end, containerFail(subject));
+  const details = options.details ?? false;
+  const bytes = decodeBase64(text, block.start, block.end, containerFail(subject));
   const entries = readZipDirectory(bytes, limit, subject);
 
   const reportEntry = entries.get(REPORT_ENTRY);
@@ -187,6 +245,11 @@ export function parsePlaywrightHtmlReport(text: string, options: ParseReportOpti
   const root = reportReader.object(parseJsonText(readZipEntry(bytes, reportEntry, subject), reportSubject, REPORT_ENTRY), '$');
   const stats = readStats(reportReader, root);
   const files = readFileReferences(reportReader, root, entries);
+  const info = readRunInfo(
+    getOwn(root, 'metadata'),
+    { playwrightVersion: null, rootDir: null, startMs: readTime(root, 'startTime'), workers: null },
+    details,
+  );
 
   const identities = new Map<string, number>();
   const tests: TestCase[] = [];
@@ -200,11 +263,10 @@ export function parsePlaywrightHtmlReport(text: string, options: ParseReportOpti
     if (fileName !== reference.fileName) {
       throw reportReader.fail(pathKey(reference.path, 'fileName'), `expected the fileName of entry ${name}, ${JSON.stringify(fileName)}`);
     }
-    const context: EntryContext = { reader, file: fileName.replaceAll('\\', '/'), identities, tests };
+    const context: EntryContext = { reader, file: fileName.replaceAll('\\', '/'), details, identities, tests };
     reader.array(reader.requiredKey(entryRoot, 'tests', '$'), '$.tests').forEach((test, index) => {
       readTest(context, test, pathIndex('$.tests', index));
     });
   }
-  return { tests, stats, shard: null, format: 'html' };
+  return { tests, stats, shard: null, format: 'html', info };
 }
-
