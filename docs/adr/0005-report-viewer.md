@@ -34,7 +34,7 @@ The report is where testers spend their time. A tool that only judges it is a se
 - **Positive:** a tester can stay in one page from the first look to the bug report, and the team reads causes in the pull request.
 - **Positive:** teams on older Playwright versions, and teams that shard without blob reports, can use it without changing their setup.
 - **Positive:** the page is smaller than the report it replaces: 93 kB against 534 kB for the demo's 25 tests, with the same errors and steps.
-- **Negative:** the CLI package grew from 14.6 kB to 60.1 kB packed, core from 43.5 kB to 77.1 kB, and the web app's scripts from 35.8 kB to 143.0 kB gzip (of which the example run is about 35 kB and its screenshots 44 kB). The budget of the web app was raised to 150 kB.
+- **Negative:** the CLI package grew from 14.6 kB to 60.2 kB packed, core from 43.5 kB to 77.1 kB, and the web app's scripts from 35.8 kB to 143.0 kB gzip (of which the example run is about 35 kB and its screenshots 44 kB). The budget of the web app was raised to 150 kB.
 - **Negative:** the main thread of the web app now contains core's formatting helpers next to the Worker's copy. Parsing and judging stay in the Worker.
 - **Negative:** headlines and fingerprints follow the wording of Playwright's messages. A new wording falls back to the first line of the error, which still groups equal messages.
 - **Negative:** traces open in Playwright's trace viewer, not in the report.
