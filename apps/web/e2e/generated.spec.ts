@@ -39,7 +39,7 @@ test.describe('the generated report', { tag: '@report' }, () => {
     await expect(page).toHaveTitle('FAIL · Demo shop');
     await expect(reportTitle(page, 'Demo shop')).toBeVisible();
     await expect(page.getByTestId('verdict-badge')).toHaveText('FAIL');
-    await expect(page.getByText('14 of 46 tests failed, and they come down to 7 problems.')).toBeVisible();
+    await expect(page.getByTestId('verdict-text')).toContainText('14 of 46 tests failed, and they come down to 7 problems.');
     expect(await firstImageWidth(page)).toBeGreaterThan(0);
     for (const view of ['Timeline', 'Changes', 'History'] as const) {
       await showView(page, view);

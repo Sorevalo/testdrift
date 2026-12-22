@@ -37,7 +37,7 @@ test.describe('bundled examples', { tag: '@smoke' }, () => {
 
   test('the first example fills every view, with screenshots from this site only', async ({ page }) => {
     await openAnalyzer(page);
-    await expect(page.getByText('14 of 46 tests failed, and they come down to 7 problems.')).toBeVisible();
+    await expect(page.getByTestId('verdict-text')).toContainText('14 of 46 tests failed, and they come down to 7 problems.');
 
     await showView(page, 'Tests');
     await page.getByRole('button', { name: 'Open the first failure' }).click();
