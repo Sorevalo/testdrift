@@ -5,7 +5,7 @@ import { copyButton } from './clipboard.js';
 import type { ViewerContext } from './context.js';
 import { h, icon, plural, s } from './dom.js';
 import { rerunText } from './issue.js';
-import { card, chip, linkButton, meter, statusIcon } from './parts.js';
+import { card, chip, linkButton, meter, statusMark } from './parts.js';
 import type { Route } from './route.js';
 import { KIND_WORD, STATUS_ORDER, STATUS_WORD, duration, percent } from './text.js';
 
@@ -73,7 +73,7 @@ function statusBar({ model, go }: ViewerContext): HTMLElement {
         h(
           'li',
           {},
-          h('button', { class: 'legend-item', attrs: { type: 'button', disabled: counts[status] === 0 }, on: { click: show(status) } }, statusIcon(status), h('strong', { text: String(counts[status]) }), STATUS_WORD[status].toLowerCase()),
+          h('button', { class: 'legend-item', attrs: { type: 'button', disabled: counts[status] === 0 }, on: { click: show(status) } }, statusMark(status), h('strong', { text: String(counts[status]) }), STATUS_WORD[status].toLowerCase()),
         ),
       ),
     ),

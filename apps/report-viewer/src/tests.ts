@@ -5,7 +5,7 @@ import type { ViewerContext } from './context.js';
 import { DetailPane } from './detail.js';
 import { h, icon, plural } from './dom.js';
 import { rerunText } from './issue.js';
-import { appendLazily, chip, empty, linkButton, statusIcon } from './parts.js';
+import { appendLazily, chip, empty, linkButton, statusIcon, statusMark } from './parts.js';
 import { filterTests, parseQuery, searchText, withField } from './query.js';
 import { GROUPINGS, type Grouping, type Route } from './route.js';
 import { CHANGE_WORD, STATUS_ORDER, STATUS_WORD, duration } from './text.js';
@@ -108,7 +108,7 @@ export class TestsView {
             },
           },
         },
-        statusIcon(status),
+        statusMark(status),
         h('span', { class: 'filter-count', text: String(model.counts[status]) }),
       );
       button.setAttribute('aria-label', `${STATUS_WORD[status]}: ${String(model.counts[status])}`);

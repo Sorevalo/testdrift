@@ -48,6 +48,7 @@ function createHost(payload: Payload): ReportHost {
     // The CLI copied the files next to this page and wrote their relative paths.
     attachmentUrl: ({ path, base64, contentType }) => Promise.resolve(path !== null && /^data\/[\w.-]+$/.test(path) ? path : base64 !== null && /^(?:image|video)\/[\w.+-]+$/.test(contentType) ? `data:${contentType};base64,${base64}` : null),
     missingFileHint: 'the file was not there when this report was created.',
+    linkable: location.protocol.startsWith('http'),
   };
 }
 

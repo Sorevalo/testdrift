@@ -11,6 +11,8 @@ export interface ReportHost {
   attachmentUrl(attachment: AttachmentView): Promise<string | null>;
   /** Why an attachment without an address cannot be opened, in one sentence. */
   readonly missingFileHint: string;
+  /** True when the address bar leads somebody else to the same report. */
+  readonly linkable: boolean;
 }
 
 export interface ViewerContext {

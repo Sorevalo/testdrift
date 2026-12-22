@@ -1,4 +1,7 @@
-/* The report viewer. Everything is scoped to .report and its dialogs. */
+/*
+ * The report viewer. Everything is scoped to .report and its dialogs; the
+ * controls also work below .site, the page of the web app around it.
+ */
 .report,
 .report *,
 dialog.zoom,
@@ -95,8 +98,7 @@ dialog :focus-visible {
 }
 
 /* Buttons, chips, links */
-.report button,
-dialog button {
+:is(.report, .site, dialog) button {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -104,8 +106,7 @@ dialog button {
 .report button:disabled {
   cursor: default;
 }
-.report .button,
-dialog .button {
+:is(.report, .site, dialog) .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -119,19 +120,18 @@ dialog .button {
   font-weight: 550;
   white-space: nowrap;
 }
-.report .button:hover,
-dialog .button:hover {
+:is(.report, .site, dialog) .button:hover:not(:disabled) {
   background: var(--raised);
 }
-.report .button:active {
+:is(.report, .site, dialog) .button:active:not(:disabled) {
   translate: 0 1px;
 }
-.report .button-primary {
+:is(.report, .site, dialog) .button-primary {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-ink);
 }
-.report .button-primary:hover {
+:is(.report, .site, dialog) .button-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 88%, var(--ink));
 }
 .report .button.is-done:not(.button-primary) {
@@ -221,7 +221,33 @@ dialog kbd {
   display: none;
 }
 .run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
   padding: 20px 0 14px;
+}
+.run-head-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.run-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px !important;
+  padding: 8px 12px !important;
+  border-radius: 8px;
+  background: var(--flaky-wash);
+  color: var(--flaky);
+  font-size: 13px;
 }
 .run-title {
   display: flex;
@@ -797,7 +823,7 @@ dialog kbd {
   opacity: 0.45;
 }
 .report .filter[aria-pressed='true'],
-.report .toggle[aria-pressed='true'],
+:is(.report, .site, dialog) .toggle[aria-pressed='true'],
 .report .attempt[aria-pressed='true'] {
   border-color: var(--accent-line);
   background: var(--accent-wash);
@@ -825,7 +851,7 @@ dialog kbd {
   color: var(--ink);
   font: inherit;
 }
-.report .toggle {
+:is(.report, .site, dialog) .toggle {
   min-height: 28px;
   padding: 0 10px;
   border: 1px solid var(--line);

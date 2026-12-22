@@ -2,10 +2,10 @@
 // route, wires tabs and keys, and rebuilds views only when they are shown.
 import type { ReportModel } from '@sorevalo/testdrift-core';
 import type { ReportHost, ViewerContext } from './context.js';
-import { h, plural, type Child } from './dom.js';
+import { h, icon, plural, type Child } from './dom.js';
 import { renderOverview } from './overview.js';
 import { chip, empty } from './parts.js';
-import { HOME, TABS, formatRoute, parseRoute, type Route, type Tab } from './route.js';
+import { HOME, TABS, formatRoute, isReportAddress, parseRoute, type Route, type Tab } from './route.js';
 import { TestsView, testById } from './tests.js';
 import { duration, localTime } from './text.js';
 import { renderTimeline } from './timeline.js';
@@ -18,6 +18,10 @@ export interface ViewerOptions {
   readonly noBaseline?: () => HTMLElement;
   /** Shown in the History view without earlier runs. */
   readonly noHistory?: () => HTMLElement;
+  /** Placed next to the title, for example to open another report. */
+  readonly actions?: () => Child[];
+  /** Added to the facts below the title, for example the name of the baseline. */
+  readonly facts?: () => Child[];
 }
 
 const TAB_WORD: Readonly<Record<Tab, string>> = { overview: 'Overview', tests: 'Tests', timeline: 'Timeline', changes: 'Changes', history: 'History' };
@@ -40,11 +44,29 @@ export function runFacts(model: ReportModel): string[] {
     run.projects.length === 0 ? null : run.projects.length > 4 ? plural(run.projects.length, 'project') : run.projects.join(', '),
     run.workers === null ? null : plural(run.workers, 'worker'),
     run.shard === null ? null : `shard ${run.shard}`,
+    run.reports > 1 ? `${String(run.reports)} reports joined` : null,
     run.branch === null ? null : run.branch,
     run.commit === null ? null : `${run.commit}${run.commitSubject === null ? '' : ` ${run.commitSubject}`}`,
     run.playwrightVersion === null ? null : `Playwright ${run.playwrightVersion}`,
   ];
   return facts.filter((fact) => fact !== null);
+}
+
+/** Some browsers refuse history changes for local files; the view still changes. */
+function pushAddress(address: string): void {
+  try {
+    history.pushState(null, '', address);
+  } catch {
+    // See above.
+  }
+}
+
+function replaceAddress(address: string): void {
+  try {
+    history.replaceState(null, '', address);
+  } catch {
+    // See above.
+  }
 }
 
 export class ReportViewer {
@@ -58,7 +80,8 @@ export class ReportViewer {
   #panels = new Map<Tab, HTMLElement>();
   #tests: TestsView | null = null;
   readonly #onHash = (): void => {
-    this.#apply(parseRoute(location.hash));
+    // Addresses of other parts of the page leave the report where it is.
+    if (isReportAddress(location.hash)) this.#apply(parseRoute(location.hash));
   };
   readonly #onKey = (event: KeyboardEvent): void => {
     this.#key(event);
@@ -88,7 +111,13 @@ export class ReportViewer {
   /** Returns to the first screen, for a new report. */
   reset(model: ReportModel): void {
     this.#route = HOME;
+    if (this.#options.routing) replaceAddress(formatRoute(HOME));
     this.update(model);
+  }
+
+  /** The address of the current place, for a link that leads back to it. */
+  get address(): string {
+    return formatRoute(this.#route);
   }
 
   go(route: Partial<Route>): void {
@@ -97,12 +126,8 @@ export class ReportViewer {
     // Typing and stepping replace the current entry; changing the view adds one.
     const newEntry = next.tab !== this.#route.tab;
     if (this.#options.routing) {
-      try {
-        if (newEntry) history.pushState(null, '', formatRoute(next));
-        else history.replaceState(null, '', formatRoute(next));
-      } catch {
-        // Some browsers refuse history changes for local files; the view still changes.
-      }
+      if (newEntry) pushAddress(formatRoute(next));
+      else replaceAddress(formatRoute(next));
     }
     this.#apply(next);
   }
@@ -170,16 +195,25 @@ export class ReportViewer {
       run.pullRequestUrl === null ? null : h('a', { text: run.pullRequestTitle ?? 'Pull request', attrs: { href: run.pullRequestUrl, rel: 'noreferrer', target: '_blank' } }),
       run.buildUrl === null ? null : h('a', { text: 'CI build', attrs: { href: run.buildUrl, rel: 'noreferrer', target: '_blank' } }),
     ];
-    this.element.replaceChildren(
+    const parts = [
       h(
         'header',
         { class: 'run-head' },
-        h('div', { class: 'run-title' }, chip(model.verdict, model.verdict === 'PASS' ? 'passed' : model.verdict === 'WARN' ? 'flaky' : 'failed'), h('h1', { text: model.title })),
-        h('p', { class: 'run-facts' }, ...runFacts(model).map((fact) => h('span', { text: fact })), ...links),
+        h(
+          'div',
+          { class: 'run-head-text' },
+          h('div', { class: 'run-title' }, chip(model.verdict, model.verdict === 'PASS' ? 'passed' : model.verdict === 'WARN' ? 'flaky' : 'failed'), h('h1', { text: model.title })),
+          h('p', { class: 'run-facts' }, ...runFacts(model).map((fact) => h('span', { text: fact })), ...links, ...(this.#options.facts?.() ?? [])),
+        ),
+        this.#options.actions === undefined ? null : h('div', { class: 'run-actions' }, ...this.#options.actions()),
       ),
+      run.missingShards.length === 0
+        ? null
+        : h('p', { class: 'run-warning', attrs: { role: 'note' } }, icon('flaky'), `This run is not complete: ${run.missingShards.length === 1 ? 'shard' : 'shards'} ${run.missingShards.join(', ')} ${run.missingShards.length === 1 ? 'has' : 'have'} no report here.`),
       tablist,
       ...this.#panels.values(),
-    );
+    ];
+    this.element.replaceChildren(...parts.filter((part) => part !== null));
     this.#show();
   }
 

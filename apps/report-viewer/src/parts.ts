@@ -3,8 +3,14 @@ import type { TestStatus } from '@sorevalo/testdrift-core';
 import { h, icon, s, type Child } from './dom.js';
 import { STATUS_WORD } from './text.js';
 
+/** For a place that names the status in words anyway. */
+export function statusMark(status: TestStatus): HTMLElement {
+  return h('span', { class: `status status-${status}` }, icon(status));
+}
+
+/** The status of what follows; a screen reader reads "Failed: checkout › pays". */
 export function statusIcon(status: TestStatus): HTMLElement {
-  return h('span', { class: `status status-${status}`, attrs: { title: STATUS_WORD[status] } }, icon(status), h('span', { class: 'sr-only', text: STATUS_WORD[status] }));
+  return h('span', { class: `status status-${status}`, attrs: { title: STATUS_WORD[status] } }, icon(status), h('span', { class: 'sr-only', text: `${STATUS_WORD[status]}: ` }));
 }
 
 export function chip(text: string, tone = 'plain', title?: string): HTMLElement {

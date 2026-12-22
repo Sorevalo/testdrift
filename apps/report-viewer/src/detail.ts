@@ -149,11 +149,11 @@ export class DetailPane {
   }
 
   #nothing(): HTMLElement {
-    const { model, go } = this.#context;
-    const first = model.tests.find((test) => test.status === 'failed') ?? model.tests.find((test) => test.status === 'flaky');
-    return first === undefined
+    const { failed, flaky } = this.#context.model.counts;
+    // The list starts with what needs attention, so its first test is the one to open.
+    return failed + flaky === 0
       ? empty('Pick a test', 'Its steps, attachments, and console output open here.')
-      : empty('Pick a test', 'Its error, code, screenshots, and steps open here.', linkButton('Open the first failure', () => { go({ test: first.id }); }, 'button'));
+      : empty('Pick a test', 'Its error, code, screenshots, and steps open here.', linkButton('Open the first failure', () => { this.#navigation.step(1); }, 'button'));
   }
 
   #render(index: number, test: TestView, details: TestDetails, attemptIndex: number): void {
@@ -191,7 +191,7 @@ export class DetailPane {
         copyButton('Re-run command', () => rerunText([test]), { icon: 'play', title: rerunText([test]), id: 'copy-rerun' }),
         copyButton('Bug report', () => issueText(model, test, details, attemptIndex), { title: 'Markdown for Jira, GitHub, or Azure Boards', id: 'copy-issue' }),
         test.status === 'failed' || test.status === 'flaky' ? copyButton('AI prompt', () => promptText(model, test, details, attemptIndex), { title: 'The error, code, steps, and page snapshot for an AI assistant', id: 'copy-prompt' }) : null,
-        location.protocol.startsWith('http') ? copyButton('Link', () => location.href, { icon: 'link', title: 'A link to this test in this report', id: 'copy-link' }) : null,
+        this.#context.host.linkable ? copyButton('Link', () => location.href, { icon: 'link', title: 'A link to this test in this report', id: 'copy-link' }) : null,
       ),
     );
 

@@ -26,8 +26,19 @@ function oneOf<T extends string>(values: readonly T[], value: string | null, fal
   return values.find((candidate) => candidate === value) ?? fallback;
 }
 
-export function parseRoute(hash: string): Route {
+function splitHash(hash: string): [path: string, search: string] {
   const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2);
+  return [path, search];
+}
+
+/** True for an address of a report view, and for none at all. */
+export function isReportAddress(hash: string): boolean {
+  const [path] = splitHash(hash);
+  return path === '' || TABS.some((tab) => tab === path);
+}
+
+export function parseRoute(hash: string): Route {
+  const [path, search] = splitHash(hash);
   const params = new URLSearchParams(search);
   return {
     tab: oneOf(TABS, path, HOME.tab),
