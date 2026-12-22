@@ -12,7 +12,7 @@ import type { RuleId, RuleLevel, Verdict } from './evaluate.js';
 import { formatDuration } from './format.js';
 import { measureHealth } from './health.js';
 import { analyzeHistory, type History, type TrendKind } from './history.js';
-import { byMatchKey, matchKeys } from './identity.js';
+import { byMatchKey, keyLabel, matchKeys } from './identity.js';
 import { compareTests, ciTimeMs, isExecuted, isFlakyInRun, isRetried, isSkippedWithoutReason, latencyMs } from './metrics.js';
 import type { Annotation, AttemptStatus, PlaywrightRun, ReportFormat, TestCase, TestStatus } from './report.js';
 import { failingAttempt } from './problems.js';
@@ -319,7 +319,7 @@ function buildHistory(history: History | undefined, indexByKey: ReadonlyMap<stri
     }),
     trends: notable.slice(0, MAX_TRENDS).map(({ key, kind, outcomes, executed, failed, flaky, flakeRate, failingSince }) => ({
       test: indexByKey.get(key) ?? null,
-      label: key,
+      label: keyLabel(key),
       kind,
       outcomes,
       executed,

@@ -71,9 +71,10 @@ export const SLOW_OUTLIER_MIN_MS = 2000;
 /** Slow outliers are computed only for files with at least this many executed tests. */
 export const SLOW_OUTLIER_MIN_FILE_TESTS = 3;
 
-/** Human-readable identity of a test. */
+/** Human-readable identity of a test. Without `projects` in the configuration, Playwright's only project has an empty name. */
 export function testLabel(test: TestCase): string {
-  return `${[test.file, ...test.titlePath].join(' › ')} [${test.projectName}]`;
+  const place = [test.file, ...test.titlePath].join(' › ');
+  return test.projectName === '' ? place : `${place} [${test.projectName}]`;
 }
 
 export function toTestRef(test: TestCase): TestRef {

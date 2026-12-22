@@ -84,8 +84,8 @@ describe('the saved run', () => {
     const shop = path.relative(REPO_ROOT, path.join(dir, 'shop')).split(path.sep).join('/');
     const places = [...fake.stdout().matchAll(/^::error file=([^,]+),line=(\d+),title=([^:]*)::(.*)$/gm)].map(([, file, line, title, message]) => [file, line, title, message?.split('%0A')[0]]);
     expect(places).toEqual([
-      [`${shop}/e2e/tests/pay.spec.ts`, '6', 'Failed%3A pay.spec.ts › reads a file [chromium]'.replace(' [chromium]', ' []'), 'cannot open ~/secrets/key.pem'],
-      [`${shop}/e2e/pages/total.ts`, '4', 'Failed%3A pay.spec.ts › pays []', 'total: expected "10", received "9"'],
+      [`${shop}/e2e/tests/pay.spec.ts`, '6', 'Failed%3A pay.spec.ts › reads a file', 'cannot open ~/secrets/key.pem'],
+      [`${shop}/e2e/pages/total.ts`, '4', 'Failed%3A pay.spec.ts › pays', 'total: expected "10", received "9"'],
     ]);
   });
 });

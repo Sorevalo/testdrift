@@ -24,6 +24,11 @@ export function matchKeys(tests: readonly TestCase[]): Map<TestCase, string> {
   return keys;
 }
 
+/** A key as people read it: without the empty brackets of a project that has no name. The key itself keeps them, because history files hold it. */
+export function keyLabel(key: string): string {
+  return key.replace(/ \[\](?=(?: #\d+)?$)/, '');
+}
+
 /** The tests of a run by their key. */
 export function byMatchKey(tests: readonly TestCase[]): Map<string, TestCase> {
   return new Map([...matchKeys(tests)].map(([test, key]) => [key, test]));
