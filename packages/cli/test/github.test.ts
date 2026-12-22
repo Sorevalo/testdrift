@@ -107,6 +107,14 @@ describe('renderGithub', () => {
     expect(output).toContain('2 FAIL rules and 0 WARN rules triggered; annotated 1 of 1 error.');
   });
 
+  it('leaves out failures that the policy allows when only the new ones are too many', () => {
+    const before = syntheticReport([{ title: 'known', status: 'unexpected', error: TOTAL }, { title: 'other' }]);
+    const after = syntheticReport([{ title: 'known', status: 'unexpected', error: TOTAL }, { title: 'other', status: 'unexpected', error: 'Error: boom' }]);
+    const policyText = JSON.stringify({ version: 1, failOn: { failedTests: 5 } });
+    const output = renderGithub(analyzeReports({ reportText: after, baselineText: before, policyText }), { workspace: WORKSPACE });
+    expect(commandLines(output)).toEqual([expect.stringContaining('a.spec.ts › other [chromium]::boom') as string]);
+  });
+
   it(`emits at most ${String(MAX_ANNOTATIONS_PER_LEVEL)} errors, then one summary line`, () => {
     const failing = Array.from({ length: 30 }, (_, index) => ({ title: `fails ${String(index).padStart(2, '0')}`, status: 'unexpected', error: `Error: cause ${String.fromCharCode(97 + index)}` }));
     const lines = github(failing).trimEnd().split('\n');

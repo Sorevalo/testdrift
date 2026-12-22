@@ -627,6 +627,16 @@ dialog kbd {
   padding: 10px 12px;
   background: var(--surface);
 }
+/* An odd tile fills its row. */
+.tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.is-calm .tiles {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.is-calm .tile:last-child:nth-child(odd) {
+  grid-column: auto;
+}
 .tile dt {
   color: var(--ink-3);
   font-size: 12.5px;
@@ -663,6 +673,11 @@ dialog kbd {
 }
 .slowest {
   margin: 4px -8px 0 !important;
+}
+.is-calm .slowest {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 0 24px;
 }
 .report .slow-row {
   display: grid;

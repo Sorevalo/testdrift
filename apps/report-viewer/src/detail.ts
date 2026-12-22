@@ -158,6 +158,7 @@ export class DetailPane {
 
   #render(index: number, test: TestView, details: TestDetails, attemptIndex: number): void {
     const { model, go } = this.#context;
+    const broken = test.status === 'failed' || test.status === 'flaky';
     const attempt = details.attempts[attemptIndex];
     const { at, of } = this.#navigation.position(index);
     const trend = model.history?.trends.find((entry) => entry.test === index);
@@ -189,8 +190,8 @@ export class DetailPane {
         'div',
         { class: 'detail-actions' },
         copyButton('Re-run command', () => rerunText([test]), { icon: 'play', title: rerunText([test]), id: 'copy-rerun' }),
-        copyButton('Bug report', () => issueText(model, test, details, attemptIndex), { title: 'Markdown for Jira, GitHub, or Azure Boards', id: 'copy-issue' }),
-        test.status === 'failed' || test.status === 'flaky' ? copyButton('AI prompt', () => promptText(model, test, details, attemptIndex), { title: 'The error, code, steps, and page snapshot for an AI assistant', id: 'copy-prompt' }) : null,
+        broken ? copyButton('Bug report', () => issueText(model, test, details, attemptIndex), { title: 'Markdown for Jira, GitHub, or Azure Boards', id: 'copy-issue' }) : null,
+        broken ? copyButton('AI prompt', () => promptText(model, test, details, attemptIndex), { title: 'The error, code, steps, and page snapshot for an AI assistant', id: 'copy-prompt' }) : null,
         this.#context.host.linkable ? copyButton('Link', () => location.href, { icon: 'link', title: 'A link to this test in this report', id: 'copy-link' }) : null,
       ),
     );

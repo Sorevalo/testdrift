@@ -68,8 +68,7 @@ function testPlace(test: TestCase, rootDir: string | null, workspace: string): A
   return placeOf(file, Number(line), rootDir, workspace);
 }
 
-function problemAnnotation(problem: Problem, level: AnnotationLevel, rootDir: string | null, workspace: string): Annotation {
-  const tests = level === 'error' ? problem.failed : problem.flaky;
+function problemAnnotation(problem: Problem, tests: readonly TestCase[], level: AnnotationLevel, rootDir: string | null, workspace: string): Annotation {
   const [first, ...others] = tests;
   if (first === undefined) return { level, title: problem.title, message: problem.title };
   const lines = [
@@ -87,6 +86,14 @@ const PROBLEM_RULES: Readonly<Partial<Record<TriggeredRule['id'], 'failed' | 'fl
   'warnOn.flakyTests': 'flaky',
   'compare.warnOn.newFlaky': 'flaky',
 };
+
+/** The tests that the triggered rules are about: all failed ones, or only the new failures when the policy allows the others. */
+function testsInQuestion(analysis: Analysis, about: 'failed' | 'flaky'): (test: TestCase) => boolean {
+  const triggered = new Set(analysis.evaluation.rules.map((rule) => rule.id));
+  if (triggered.has(about === 'failed' ? 'failOn.failedTests' : 'warnOn.flakyTests')) return () => true;
+  const fresh = new Set((about === 'failed' ? analysis.comparison?.newFailures : analysis.comparison?.newFlaky)?.map((test) => test.id));
+  return (test) => fresh.has(test.id);
+}
 
 /** How long a test that a P95 rule names took, and before that in the baseline. */
 function slowness(test: TestCase, analysis: Analysis): string {
@@ -108,7 +115,11 @@ function annotationsOf(analysis: Analysis, workspace: string): Annotation[] {
     if (about !== undefined) {
       if (done.has(about)) continue;
       done.add(about);
-      const causes = analysis.problems.filter((problem) => problem[about].length > 0).map((problem) => problemAnnotation(problem, level, rootDir, workspace));
+      const inQuestion = testsInQuestion(analysis, about);
+      const causes = analysis.problems.flatMap((problem) => {
+        const tests = problem[about].filter(inQuestion);
+        return tests.length === 0 ? [] : [problemAnnotation(problem, tests, level, rootDir, workspace)];
+      });
       // Without an attempt that failed there is no cause to name, only the rule.
       annotations.push(...(causes.length > 0 ? causes : [{ level, title: `TestDrift ${rule.id}`, message: rule.message }]));
     } else if (rule.id === 'failOn.skippedWithoutReason') {

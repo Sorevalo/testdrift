@@ -88,20 +88,24 @@ function historyLabel({ run, label }: OpenRun): string {
 interface Read {
   /** Runs oldest first, each from one report or several. */
   readonly runs: readonly (readonly Parsed[])[];
+  /** Whether the reports were read with steps and attachments. */
+  readonly detailed: boolean;
   readonly recorded: History;
   readonly notes: readonly string[];
 }
 
-async function readInput(files: readonly InputFile[], policy: Policy, subject: string): Promise<Read> {
+/** @param details read a single report in full at once; of several it is not known yet which one will be open */
+async function readInput(files: readonly InputFile[], policy: Policy, subject: string, details = false): Promise<Read> {
   const { maxReportBytes } = policy.limits;
   const found = await findReports(files, maxReportBytes, subject);
   const notes = [...found.notes];
   const recorded = found.histories.reduce((history, file) => mergeHistories(history, parseHistory(file.text)), EMPTY_HISTORY);
 
+  const detailed = details && found.reports.length === 1;
   const byRun = new Map<PlaywrightRun, Parsed>();
   for (const report of found.reports) {
     try {
-      const run = parseReport(report.text, { maxReportBytes, subject });
+      const run = parseReport(report.text, { maxReportBytes, subject, details: detailed });
       byRun.set(run, { found: report, run });
     } catch (error) {
       if (!(error instanceof ParseError) || found.reports.length === 1) throw error;
@@ -125,7 +129,7 @@ async function readInput(files: readonly InputFile[], policy: Policy, subject: s
     }
     runs.push(parts);
   }
-  return { runs, recorded, notes };
+  return { runs, detailed, recorded, notes };
 }
 
 export class Session {
@@ -147,10 +151,11 @@ export class Session {
 
   async open(input: ReportInput, policy: Policy): Promise<SessionReport> {
     if (input.kind === 'sample') return this.#openSample(input.sample, policy);
-    const { runs, recorded, notes } = await readInput(input.files, policy, 'report');
+    const { runs, detailed, recorded, notes } = await readInput(input.files, policy, 'report', true);
     const newest = runs.at(-1);
     if (newest === undefined) throw new InputProblem('This is a history file. Open a report first, then add the file in the History view.');
-    const parts = newest.map(({ found }) => ({ found, run: parseReport(found.text, { maxReportBytes: policy.limits.maxReportBytes, subject: 'report', details: true }) }));
+    const inFull = ({ found }: Parsed): Parsed => ({ found, run: parseReport(found.text, { maxReportBytes: policy.limits.maxReportBytes, subject: 'report', details: true }) });
+    const parts = detailed ? newest : newest.map(inFull);
     const earlier = runs.slice(0, -1).map((group) => openRun(group));
     const about = [...notes];
     if (parts.length > 1) about.unshift(`${count(parts.length, 'report')} without a common test are shown as one run.`);

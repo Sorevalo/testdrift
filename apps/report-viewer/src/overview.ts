@@ -89,7 +89,7 @@ function verdictCard(context: ViewerContext): HTMLElement {
         failed.length === 0 ? null : copyButton('Copy re-run command', () => rerunText(failed), { icon: 'play', title: rerunText(failed) }),
       ),
     ),
-    statusBar(context),
+    model.counts.total === 0 ? null : statusBar(context),
     rules.length === 0 ? h('p', { class: 'rules-none' }, icon('check'), 'Every policy check passed.') : h('ul', { class: 'rules', attrs: { 'aria-label': 'Policy rules that decided the verdict' } }, ...rules),
   );
 }
@@ -198,7 +198,7 @@ function timeCard({ model, go }: ViewerContext): HTMLElement {
       percentiles,
     ),
     advice.length === 0 ? null : h('ul', { class: 'advice' }, ...advice.map((text) => h('li', { text }))),
-    slowest.length === 0 ? null : h('h3', { text: 'Slowest tests' }),
+    slowest.length === 0 ? null : h('h3', { text: slowest.length === 1 ? 'The only test' : 'Slowest tests' }),
     slowest.length === 0
       ? null
       : h(
@@ -249,5 +249,14 @@ export function renderOverview(context: ViewerContext): HTMLElement {
       h('pre', { attrs: { id: 'md-output', tabindex: 0 }, text: model.markdown }),
     ),
   );
-  return h('div', { class: 'overview' }, verdictCard(context), h('div', { class: 'overview-grid' }, h('div', { class: 'stack' }, ...main), h('div', { class: 'stack' }, timeCard(context))));
+  // A run without a single executed test spent no time that is worth a look.
+  const time = model.counts.executed === 0 ? null : timeCard(context);
+  // Without problems the time is the main thing, so it gets the whole width.
+  const calm = model.problems.length === 0;
+  return h(
+    'div',
+    { class: 'overview' },
+    verdictCard(context),
+    calm ? h('div', { class: 'stack is-calm' }, time, ...main) : h('div', { class: 'overview-grid' }, h('div', { class: 'stack' }, ...main), h('div', { class: 'stack' }, time)),
+  );
 }

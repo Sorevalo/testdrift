@@ -35,6 +35,17 @@ test.describe('bundled examples', { tag: '@smoke' }, () => {
     expect(guard.requests.slice(before)).toEqual([]);
   });
 
+  test('a run where everything passed shows its time, and asks for no bug reports', async ({ page }) => {
+    await openAnalyzer(page);
+    await page.getByRole('button', { name: 'All passed' }).click();
+    await expect(page.getByTestId('verdict-text')).toHaveText('All 24 tests passed in 2.3 s.');
+    await expect(page.getByRole('heading', { name: 'Where the time went' })).toBeVisible();
+    await page.getByRole('button', { name: /reveals the password on request/ }).click();
+    await expect(page.getByTestId('test-detail').getByRole('heading', { level: 2 })).toHaveText('Passed: account › reveals the password on request');
+    await expect(page.getByRole('button', { name: 'Re-run command' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Bug report' })).toHaveCount(0);
+  });
+
   test('the first example fills every view, with screenshots from this site only', async ({ page }) => {
     await openAnalyzer(page);
     await expect(page.getByTestId('verdict-text')).toContainText('14 of 46 tests failed, and they come down to 7 problems.');
