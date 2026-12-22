@@ -184,11 +184,19 @@ function customMessage(lines: readonly string[]): string | null {
   return own === -1 ? null : cutValue(first, 160);
 }
 
-/** The first differing line of a deep-equality diff on each side, and how many more differ. */
+/** Lines of a diff that only open or close a list or an object. */
+const DIFF_STRUCTURE = /^(?:Array \[|Object \{|\w* ?[[{(]?|[\])}]+)$/;
+
+/** The first differing value of a deep-equality diff on each side, and how many more lines differ. */
 function diffSummary(lines: readonly string[]): string {
   const side = (sign: string): string[] =>
-    lines.filter((line) => line.startsWith(`${sign} `) && !/^[-+] (?:Expected|Received)\s+[-+] \d+$/.test(line)).map((line) => cutValue(line.slice(2).replace(/,\s*$/, '')));
+    lines
+      .filter((line) => line.startsWith(`${sign} `) && !/^[-+] (?:Expected|Received)\s+[-+] \d+$/.test(line))
+      .map((line) => line.slice(2).replace(/,\s*$/, '').trim())
+      .filter((line) => !DIFF_STRUCTURE.test(line))
+      .map((line) => (line === 'Array []' ? 'an empty list' : line === 'Object {}' ? 'an empty object' : cutValue(line)));
   const [missing, unexpected] = [side('-'), side('+')];
+  if (missing.length === 0 && unexpected.length === 0) return 'the values differ';
   const more = missing.length + unexpected.length - Math.min(1, missing.length) - Math.min(1, unexpected.length);
   const text = comparison(missing[0] ?? null, unexpected[0] ?? null);
   return more > 0 ? `${text} (${String(more)} more ${more === 1 ? 'line differs' : 'lines differ'})` : text;
@@ -248,7 +256,7 @@ function describeText(parts: ErrorParts): Described {
   }
 
   const notReady = NOT_READY.exec(log);
-  const missing = received !== null && /element\(s\) not found/.test(received);
+  const missing = /element\(s\) not found/.test(text);
   if (matcher !== null) {
     const kind: FailureKind = missing ? 'missing-element' : 'assertion';
     const hasDiff = DIFF_COUNTS.test(text);

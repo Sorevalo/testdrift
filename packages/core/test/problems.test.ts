@@ -109,6 +109,9 @@ describe('describeFailure', () => {
     ['a plain comparison', 'Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2', 'assertion', 'toBe: expected 1, received 2'],
     ['a negated matcher', "Error: expect(locator).not.toBeVisible() failed\n\nLocator: getByRole('dialog')\nExpected: not visible\nReceived: visible", 'assertion', "getByRole('dialog') not.toBeVisible: expected not visible, received visible"],
     ['a deep difference', 'Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 2\n+ Received  + 2\n\n  Object {\n-   "city": "A",\n-   "zip": 1,\n+   "city": "B",\n+   "zip": 2,\n  }', 'assertion', 'toEqual: expected "city": "A", received "city": "B" (2 more lines differ)'],
+    ['a list that stayed empty', "Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByRole('heading')\nTimeout: 2000ms\n- Expected  - 4\n+ Received  + 1\n\n- Array [\n-   \"Lamp\",\n-   \"Bulb\",\n- ]\n+ Array []", 'assertion', `getByRole('heading') toHaveText: expected "Lamp", received an empty list (1 more line differs)`],
+    ['a missing element that the message names last', "Error: expect(locator).toContainText(expected) failed\n\nLocator: getByRole('listitem')\nExpected substring: \"Out of stock\"\nTimeout: 2000ms\nError: element(s) not found", 'missing-element', "getByRole('listitem'): element not found"],
+    ['a difference in structure only', 'Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n- Array [\n+ Object {', 'assertion', 'toEqual: the values differ'],
     ['an error Playwright writes itself', 'Expected to fail, but passed.', 'other', 'Expected to fail, but passed.'],
   ] as const)('names %s', (_name, message, kind, headline) => {
     expect(describeOne(message)).toMatchObject({ kind, headline });
