@@ -75,13 +75,17 @@ if (htmlRun.tests.length !== run.tests.length) throw new Error('The JSON and HTM
 const metrics = core.computeMetrics(run, options);
 const evaluation = core.evaluatePolicy({ run, metrics, policy });
 const comparison = core.compareRuns(run, run, options);
+const problems = core.groupProblems(run);
+const analysis = core.analyzeReports({ reportText, baselineText: reportText });
 
 const stages = {
   parse: time(() => core.parsePlaywrightReport(reportText)),
   metrics: time(() => core.computeMetrics(run, options)),
   evaluate: time(() => core.evaluatePolicy({ run, metrics, policy })),
   compare: time(() => core.compareRuns(run, run, options)),
-  markdown: time(() => core.renderMarkdown({ metrics, evaluation, comparison })),
+  problems: time(() => core.groupProblems(run)),
+  markdown: time(() => core.renderMarkdown({ run, metrics, problems, evaluation, comparison })),
+  'report model (for the viewer)': time(() => core.buildReportModel(analysis)),
   'analyze (whole pipeline, no baseline)': time(() => core.analyzeReports({ reportText })),
   'analyze (whole pipeline, with baseline)': time(() => core.analyzeReports({ reportText, baselineText: reportText })),
   'HTML: detect format': time(() => core.detectReportFormat(htmlText)),

@@ -59,6 +59,7 @@ export class ReportPage {
   readonly #historyInput = byId('file-history', HTMLInputElement);
   readonly #sampleButtons = new Map<SampleName, HTMLButtonElement>();
   readonly #host: ReportHost;
+  readonly #siteTitle = document.title;
   #viewer: ReportViewer | null = null;
   #sources: SourcesView | null = null;
   #report = 0;
@@ -157,6 +158,8 @@ export class ReportPage {
     this.#notes.textContent = sources.notes.join(' ');
     this.#notes.hidden = sources.notes.length === 0;
     document.body.dataset.report = sources.sample === null ? 'own' : 'example';
+    // Tells several open reports apart in the tabs of the browser.
+    document.title = sources.sample === null ? `${model.verdict} · ${model.title}` : this.#siteTitle;
     if (this.#viewer === null) {
       this.#viewer = new ReportViewer(model, this.#host, {
         routing: true,

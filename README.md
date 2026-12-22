@@ -1,12 +1,74 @@
 # TestDrift
 
-> **Status:** `v0.3` in active development. The core, the ESLint plugin, and the CLI (`testdrift`) are published on npm (`0.3.0`); the browser analyzer runs at [testdrift.sorevalo.com](https://testdrift.sorevalo.com) on Cloudflare Pages. Every number in this README is measured; nothing is projected.
+**The Playwright report that shows what to fix. Plus a verdict for CI and lint rules that keep tests honest.**
 
-**Playwright test-discipline linting and deterministic diagnostics for JSON or HTML reports, sharing one TypeScript core.**
+![The overview of a TestDrift report: 14 failed tests come down to 7 problems, each with its cause](docs/images/report-overview.png)
 
+Playwright's own HTML report lists every failed test. TestDrift reads the same run and answers the questions that come first:
+
+- **What is broken?** Tests that fail for the same reason are one problem, with the cause in one line: the locator, what was expected, and what was there.
+- **What is new?** Compare with the main branch or any earlier run: new failures, fixed tests, tests that became slower.
+- **What is flaky?** A small history file shows which tests go back and forth, and since when a test has been failing.
+- **Where did the time go?** A timeline per worker, the slowest tests, the time spent in retries and fixed waits.
+
+Every failure opens with its code, screenshots, steps, and console output, and copies as a re-run command, a bug report, or a prompt for an AI assistant.
+
+- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com): drop a report, nothing is uploaded
 - **Author:** Milan Ivanović ([`@imilann`](https://github.com/imilann)) · Senior QA Engineer / QA Lead
 - **Contact:** `support@sorevalo.com` · **License:** MIT
-- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com)
+
+> **Status:** `0.x`. npm has `0.3.0`: the core, the ESLint plugin, and `testdrift check`. The report on this page (`testdrift report`, the Playwright reporter, joining shards) is on `main` and comes with `0.4.0`. Every number in this README is measured; nothing is projected.
+
+---
+
+## Get the report
+
+**On every run**, in place of the default HTML report:
+
+```bash
+npm install --save-dev testdrift
+```
+
+```ts
+// playwright.config.ts
+export default defineConfig({
+  reporter: [['testdrift/reporter', { history: '.testdrift/history.json' }]],
+});
+```
+
+**From a report that is there already.** No setup, and reports of older Playwright versions work too:
+
+```bash
+npx testdrift report
+```
+
+Both write `testdrift-report/`: a page that opens from disk, from a CI artifact, or from any web server and never connects to anything, with the screenshots next to it (or inside it, with `--single-file`). For the 25 tests of this repository's demo the page is 93 kB; Playwright's `index.html` of the same run is 534 kB.
+
+**Without installing anything**, drop the `playwright-report` folder, its `index.html`, a JSON report, or the ZIP file of a CI artifact on [testdrift.sorevalo.com](https://testdrift.sorevalo.com). It is analyzed in the page itself.
+
+**From shards.** Several reports of one run become one report, without blob reports and `merge-reports`. A missing shard is named:
+
+```bash
+npx testdrift report shard-1/playwright-report shard-2/playwright-report shard-3/playwright-report
+```
+
+![One failed test: its cause, the failing line in its code, and buttons that copy a re-run command, a bug report, or an AI prompt](docs/images/report-test.png)
+
+All options are in the [CLI README](packages/cli/README.md).
+
+---
+
+## Gate pull requests
+
+`testdrift check` turns the same report into an exit code: `0` for `PASS` (and `WARN`), `1` for `FAIL`, `2` when it could not decide. A policy file sets the limits.
+
+```yaml
+- name: TestDrift
+  if: ${{ !cancelled() }}
+  run: npx testdrift check --format github
+```
+
+On GitHub the summary of the job starts with the problems and the command that runs them again, and annotations appear at the failing line in the pull request, one per cause. A run with zero tests is a `FAIL`, not a green check.
 
 ---
 
@@ -19,12 +81,9 @@ Test suites rarely break overnight; they drift:
 
 TestDrift addresses both:
 
-1. **`@sorevalo/eslint-plugin-testdrift`:** flat-config presets (`recommended`, `strict`, `typed`) built on top of `eslint-plugin-playwright`, plus 4 rules for patterns it does not cover.
-2. **`testdrift` (CLI):** evaluates a Playwright JSON report (`--reporter=json`) or HTML report (`playwright-report/`), optionally against a baseline report, using a versioned `testdrift.policy.json`. It prints Markdown, JSON, or a GitHub Step Summary and exits with:
-   - `0`: `PASS` (or `WARN` without `--strict`)
-   - `1`: `FAIL` (or `WARN` with `--strict`)
-   - `2`: usage, file, policy, or parse error
-3. **TestDrift Web:** reads a Playwright JSON or HTML report and runs the same `@sorevalo/testdrift-core` engine inside a browser Web Worker. Its security policy forbids every network connection (Content-Security-Policy `connect-src 'none'`), so reports never leave the device.
+1. **`testdrift` (CLI and Playwright reporter):** `testdrift report` writes the interactive report; `testdrift check` judges a run, optionally against a baseline, by a versioned `testdrift.policy.json`, and prints Markdown, JSON, or GitHub annotations with an exit code.
+2. **TestDrift Web:** the same report viewer and the same `@sorevalo/testdrift-core` engine in a browser. Its security policy forbids every network connection (Content-Security-Policy `connect-src 'none'`), so reports never leave the device.
+3. **`@sorevalo/eslint-plugin-testdrift`:** flat-config presets (`recommended`, `strict`, `typed`) built on top of `eslint-plugin-playwright`, plus 4 rules for patterns it does not cover.
 
 ---
 
@@ -36,30 +95,33 @@ TestDrift addresses both:
                 │  Pure TypeScript, 0 deps,    │
                 │  no Node or DOM globals      │
                 └──────────────┬───────────────┘
-                               │
+                               │ report model, verdict, Markdown
               ┌────────────────┴────────────────┐
               ▼                                 ▼
 ┌───────────────────────────┐     ┌────────────────────────────┐
-│  testdrift CLI            │     │  TestDrift Web             │
-│  testdrift check          │     │  Web Worker + strict CSP   │
-│  exit 0 / 1 / 2           │     │  no network access         │
-└───────────────────────────┘     └────────────────────────────┘
-
+│  testdrift                │     │  TestDrift Web             │
+│  report · check           │     │  Web Worker + strict CSP   │
+│  testdrift/reporter       │     │  no network access         │
+└─────────────┬─────────────┘     └──────────────┬─────────────┘
+              │          ┌───────────────┐       │
+              └─────────▶│ report viewer │◀──────┘
+                         └───────────────┘
 ┌──────────────────────────────────────────────────────────────┐
 │  @sorevalo/eslint-plugin-testdrift                           │
 │  presets over eslint-plugin-playwright + 4 custom rules      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The CLI and the web app produce identical verdicts and Markdown for every JSON report in `fixtures/reports/` and every HTML report in `fixtures/reports-html/`; a parity test in real Chromium checks this. Design decisions: [one core and presets](docs/adr/0001-single-core-and-presets.md), [no WebAssembly and a strict CSP](docs/adr/0002-no-wasm-strict-csp.md), [deterministic output and SVG charts](docs/adr/0003-determinism-and-svg-charts.md), [HTML report input](docs/adr/0004-html-report-input.md).
+The CLI and the web app produce identical verdicts and Markdown for every JSON report in `fixtures/reports/` and every HTML report in `fixtures/reports-html/`; a parity test in real Chromium checks this. Design decisions: [one core and presets](docs/adr/0001-single-core-and-presets.md), [no WebAssembly and a strict CSP](docs/adr/0002-no-wasm-strict-csp.md), [deterministic output and SVG charts](docs/adr/0003-determinism-and-svg-charts.md), [HTML report input](docs/adr/0004-html-report-input.md), [an own report viewer](docs/adr/0005-report-viewer.md).
 
 ---
 
-## Why Not Just `eslint-plugin-playwright`, the HTML Report, or a Dashboard?
+## Why Not Just the HTML Report, `eslint-plugin-playwright`, or a Dashboard?
+
+- **The Playwright HTML report** shows one run, test by test. It does not say that eighteen failures are eight problems, compare two runs, remember earlier ones, or decide whether a pull request may merge. TestDrift does, and reads the data inside the report you already have. What it leaves to Playwright is the trace viewer: a trace is copied next to the report, together with the `npx playwright show-trace` command that opens it.
 
 - **`eslint-plugin-playwright`** already provides rules such as `no-wait-for-timeout`, `no-networkidle`, `no-raw-locators`, `no-nth-methods`, `no-unnecessary-assertions`, `require-tags`, and `require-annotation-reason`. TestDrift configures them in its presets and adds only `no-sleep-bypass`, `no-module-state`, `serial-needs-reason`, and `no-trivial-assertions`. Which preset enables which rule, and a bug-zoo table of antipatterns, are in [`docs/RULES.md`](docs/RULES.md).
-- **The Playwright HTML report** is the right tool for debugging one failure with screenshots and traces; it does not gate CI on a policy or compare two runs. TestDrift does not replace it: the CLI and the web app read the data inside the HTML report you already have, so the same `playwright-report/` folder can be judged and compared without adding the JSON reporter.
-- **Hosted dashboards** (Allure TestOps, Currents, ReportPortal) keep history on a server. TestDrift is stateless and local, for teams whose reports cannot leave their machines or CI runners.
+- **Hosted dashboards** (Allure TestOps, Currents, ReportPortal) keep history on a server. TestDrift keeps it in a file that you store where you like, for teams whose reports cannot leave their machines or CI runners.
 
 ---
 
@@ -67,23 +129,15 @@ The CLI and the web app produce identical verdicts and Markdown for every JSON r
 
 ### From npm (no clone)
 
-Judge a Playwright JSON report with the CLI:
+Judge the report that Playwright's HTML reporter wrote, or a JSON report:
 
 ```bash
-npm i -D testdrift
-PLAYWRIGHT_JSON_OUTPUT_NAME=report.json npx playwright test --reporter=json
-npx testdrift check --report report.json
-```
-
-Already have `playwright-report/` from Playwright's HTML reporter? Pass the folder:
-
-```bash
+npm install --save-dev testdrift
+npx playwright test
 npx testdrift check --report playwright-report
 ```
 
-`npx testdrift check --report <file|dir>` prints the Markdown verdict and exits `0`, `1`, or `2`. Options, formats, policy files, and a GitHub Actions example are in the [CLI README](packages/cli/README.md).
-
-To try it without installing anything, open [testdrift.sorevalo.com](https://testdrift.sorevalo.com) and choose or drop `playwright-report/index.html` or a JSON report; the file stays in your browser.
+It prints the Markdown verdict and exits `0`, `1`, or `2`. Options, formats, policy files, and a GitHub Actions example are in the [CLI README](packages/cli/README.md).
 
 Lint Playwright specs with the ESLint plugin:
 
@@ -111,6 +165,8 @@ npm ci
 npm run build
 node packages/cli/dist/cli.js check --report fixtures/reports/flaky.json --format md
 # prints the Markdown verdict and exits 1 (this sample is designed to FAIL)
+node packages/cli/dist/cli.js report fixtures/showcase --baseline fixtures/showcase/baseline.html --open
+# writes the report in the pictures above and opens it
 ```
 
 Run the web app from source:
@@ -131,13 +187,14 @@ Requires Node `22.18.x` for development. The published packages support Node `^2
 
 ## Metrics & Limitations
 
-A single Playwright report cannot measure a historical flake rate. TestDrift separates single-run signals from cross-run comparison; exact definitions are in [`docs/METRICS.md`](docs/METRICS.md).
+Exact definitions are in [`docs/METRICS.md`](docs/METRICS.md).
 
-- **Flaky in this run:** `status === 'flaky'`, or several attempts ending in a pass.
+- **Flaky in this run:** `status === 'flaky'`, or several attempts ending in a pass. One report cannot measure a flake rate; a history file (`--history`) can.
+- **Problems:** failures with the same matcher or action, locator, and expected value, after numbers, ids, and times are masked. It is a heuristic: two causes that look the same are one problem. Problems never influence the verdict.
 - **P50 / P95:** nearest-rank over the last attempt of each executed test, computed only when at least `limits.minSampleForPercentiles` tests ran (default 20); otherwise shown as "n/a".
-- **Worker load:** latency per `parallelIndex`, valid for one unmerged report. **Worker restarts** mostly follow failing tests and are informational only. Both need a JSON report: the HTML report does not record `parallelIndex`, so they show as "n/a".
-- **HTML reports** (tested with Playwright `1.65.1`): read from their data, not from the viewer, so even an empty run's `index.html` is about 517 KB and `limits.maxReportBytes` must stay above about 520,000. An HTML report written with `onlyFailures` lists only failing and flaky tests, and TestDrift cannot tell.
-- **Compare mode:** pairs tests by `spec.id` + project and reports new failures, new flaky tests, added and removed tests, and P95 regressions above both an absolute and a relative threshold.
+- **Worker load:** latency per `parallelIndex`. **Worker restarts** mostly follow failing tests and are informational only. Both need JSON reports: the HTML report does not record `parallelIndex`, so they show as "n/a". The timeline works for both.
+- **HTML reports:** read from their data, not from the viewer. Tested with Playwright `1.65.1`; the older containers (`1.54` and before, `1.55` to `1.58`) are read as Playwright's source wrote them. Even an empty run's `index.html` is about 517 kB, so `limits.maxReportBytes` must stay above about 520,000. A report written with `onlyFailures` lists only failing and flaky tests, and TestDrift cannot tell.
+- **Compare mode:** pairs tests by file, titles, and project, so a JSON report can be compared with an HTML report.
 - **Spec Scan (Lite)** in the web app is a heuristic preview; the ESLint plugin is authoritative.
 - **Versioning:** `0.x`; the API and the policy schema (`version: 1`) may still change before `1.0.0`.
 

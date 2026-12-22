@@ -32,7 +32,7 @@ const PAYLOADS = [
   `{{constructor.constructor('alert(1)')()}} __proto__`,
 ] as const;
 
-const PAGE_TITLE = 'TestDrift · Playwright report viewer that shows what to fix';
+const SITE_TITLE = 'TestDrift · Playwright report viewer that shows what to fix';
 
 interface HostileResult {
   error?: { message?: string };
@@ -169,7 +169,7 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
       for (const payload of PAYLOADS) expect(shown).toContain(payload);
       expect(await openEveryFailure(page)).toContain('@<i>');
       for (const view of ['Timeline', 'Changes', 'History'] as const) await showView(page, view);
-      expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+      expect(await injectedMarkup(page)).toEqual({ title: `FAIL · ${name}`, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
     });
 
     test(`payloads in ${format} report with a baseline`, async ({ page }, testInfo) => {
@@ -185,7 +185,7 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
       await showView(page, 'Changes');
       const changed = await exactText(page.getByTestId('change-list'));
       expect(PAYLOADS.filter((payload) => changed.includes(payload)).length).toBeGreaterThan(0);
-      expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+      expect(await injectedMarkup(page)).toEqual({ title: `FAIL · ${name}`, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
     });
   }
 
@@ -198,7 +198,7 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
     await expect(alert).toContainText(JSON.stringify(PAYLOADS[1]));
     await expect(alert).toContainText('report.json › $.files[0].fileName');
     await openReport(page, { name, mimeType: 'text/html', buffer: Buffer.from(readHtmlPairFixture('healthy.html')) }, name);
-    expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+    expect(await injectedMarkup(page)).toEqual({ title: `PASS · ${name}`, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
   });
 
   test('payloads in an address, a scanned spec, and a policy key', async ({ page }) => {
@@ -223,6 +223,6 @@ test.describe('untrusted input is shown as text', { tag: '@security' }, () => {
     );
     await page.getByRole('button', { name: 'Scan spec' }).click();
     await expect(page.getByTestId('spec-summary')).toHaveText(`${String(PAYLOADS.length)} findings`);
-    expect(await injectedMarkup(page)).toEqual({ title: PAGE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
+    expect(await injectedMarkup(page)).toEqual({ title: SITE_TITLE, images: ['/favicon.svg'], scripts: scriptsBefore, handlers: [] });
   });
 });
