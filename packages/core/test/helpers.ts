@@ -68,7 +68,8 @@ export function spec(input: SpecInput = {}): JsonRecord {
   const status = input.status === undefined ? 'expected' : input.status;
   if (status !== null) test.status = status;
   return {
-    title: input.title ?? `test ${String(counter)}`,
+    // As in a real report, one id always has one title.
+    title: input.title ?? input.id ?? `test ${String(counter)}`,
     tags: input.tags ?? [],
     id: input.id ?? `id-${String(counter)}`,
     file: input.file ?? 'a.spec.ts',

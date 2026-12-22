@@ -12,6 +12,7 @@ import type { RuleId, RuleLevel, Verdict } from './evaluate.js';
 import { formatDuration } from './format.js';
 import { measureHealth } from './health.js';
 import { analyzeHistory, type History, type TrendKind } from './history.js';
+import { byMatchKey, matchKeys } from './identity.js';
 import { compareTests, ciTimeMs, isExecuted, isFlakyInRun, isRetried, isSkippedWithoutReason, latencyMs } from './metrics.js';
 import { groupProblems } from './problems.js';
 import type { Annotation, AttemptStatus, PlaywrightRun, ReportFormat, TestCase, TestStatus } from './report.js';
@@ -249,17 +250,19 @@ function buildChanges(analysis: Analysis, indexOf: ReadonlyMap<string, number>):
   const { baseline, comparison, current, policy } = analysis;
   if (baseline === null || comparison === null) return null;
   const thresholdMs = policy.compare.warnOn.p95RegressionMinMs;
-  const beforeById = new Map(baseline.run.tests.map((test) => [test.id, test]));
+  const beforeByKey = byMatchKey(baseline.run.tests);
+  const keys = matchKeys(current.run.tests);
+  const present = new Set(keys.values());
   const pairs = [
-    ...current.run.tests.map((after) => ({ test: after, before: beforeById.get(after.id), after })),
-    ...baseline.run.tests.filter((before) => !indexOf.has(before.id)).map((before) => ({ test: before, before, after: undefined })),
+    ...current.run.tests.map((after) => ({ test: after, before: beforeByKey.get(keys.get(after) ?? ''), after })),
+    ...[...beforeByKey].filter(([key]) => !present.has(key)).map(([, before]) => ({ test: before, before, after: undefined })),
   ];
   const latencyOf = (test: TestCase | undefined): number | null => (test === undefined || !isExecuted(test) ? null : latencyMs(test));
   const rows = pairs.flatMap(({ test, before, after }) => {
     const kind = changeKind(before, after, thresholdMs);
     if (kind === null) return [];
     const row: ChangeView = {
-      test: indexOf.get(test.id) ?? null,
+      test: after === undefined ? null : (indexOf.get(after.id) ?? null),
       title: test.titlePath.join(' › '),
       file: test.file,
       project: test.projectName,
@@ -287,7 +290,8 @@ function buildChanges(analysis: Analysis, indexOf: ReadonlyMap<string, number>):
   };
 }
 
-function buildHistory(history: History | undefined, indexOf: ReadonlyMap<string, number>): HistoryView | null {
+/** `indexByKey` holds the place of every test of this run by its match key, which the history uses. */
+function buildHistory(history: History | undefined, indexByKey: ReadonlyMap<string, number>): HistoryView | null {
   if (history === undefined || history.runs.length < 2) return null;
   const trends = analyzeHistory(history);
   const notable = trends.filter((trend) => trend.kind !== 'stable' || trend.failed > 0);
@@ -306,9 +310,9 @@ function buildHistory(history: History | undefined, indexOf: ReadonlyMap<string,
         skipped: count.S,
       };
     }),
-    trends: notable.slice(0, MAX_TRENDS).map(({ id, label, kind, outcomes, executed, failed, flaky, flakeRate, failingSince }) => ({
-      test: indexOf.get(id) ?? null,
-      label,
+    trends: notable.slice(0, MAX_TRENDS).map(({ key, kind, outcomes, executed, failed, flaky, flakeRate, failingSince }) => ({
+      test: indexByKey.get(key) ?? null,
+      label: key,
       kind,
       outcomes,
       executed,
@@ -456,7 +460,7 @@ export function buildReportModel(analysis: Analysis, options: ReportModelOptions
             ]),
           },
     changes,
-    history: buildHistory(options.history, indexOf),
+    history: buildHistory(options.history, new Map([...matchKeys(run.tests)].map(([test, key]) => [key, at(test)]))),
     markdown: analysis.markdown,
   };
 }

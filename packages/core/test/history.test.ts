@@ -39,7 +39,7 @@ function historyOf(tests: Readonly<Record<string, string>>, maxRuns?: number): H
 }
 
 function trend(outcomes: string): TestTrend {
-  const found = analyzeHistory(historyOf({ probe: outcomes })).find((entry) => entry.id === 'probe|chromium');
+  const found = analyzeHistory(historyOf({ probe: outcomes })).find((entry) => entry.key === 'a.spec.ts › probe [chromium]');
   if (found === undefined) throw new Error('no trend');
   return found;
 }
@@ -64,14 +64,14 @@ describe('trends', () => {
     ['PF-', 'stable', 0, null],
   ])('%s is %s', (outcomes, kind, flakeRate, failingSince) => {
     // A second test keeps the run count when the probe is absent.
-    const found = analyzeHistory(historyOf({ probe: outcomes, other: 'P'.repeat(outcomes.length) })).find((entry) => entry.id === 'probe|chromium');
+    const found = analyzeHistory(historyOf({ probe: outcomes, other: 'P'.repeat(outcomes.length) })).find((entry) => entry.key === 'a.spec.ts › probe [chromium]');
     expect(found).toMatchObject({ outcomes, kind, failingSince });
     expect(found?.flakeRate).toBeCloseTo(flakeRate, 6);
   });
 
   it('lists what needs attention first', () => {
     const trends = analyzeHistory(historyOf({ stable: 'PPP', fixed: 'FFP', flaky: 'PFP', broken: 'PFF', fresh: 'PPF' }));
-    expect(trends.map((entry) => entry.id.split('|')[0])).toEqual(['fresh', 'broken', 'flaky', 'fixed', 'stable']);
+    expect(trends.map((entry) => entry.key)).toEqual(['fresh', 'broken', 'flaky', 'fixed', 'stable'].map((title) => `a.spec.ts › ${title} [chromium]`));
     expect(trend('PPKPPF')).toMatchObject({ executed: 6, failed: 1, flaky: 1, flips: 1 });
   });
 });
@@ -89,7 +89,7 @@ describe('addToHistory', () => {
   it('drops the oldest runs above the limit, and tests that no kept run has', () => {
     const history = historyOf({ old: 'P--', kept: 'PPP' }, 2);
     expect(history.runs.map((entry) => entry.label)).toEqual(['run 2', 'run 3']);
-    expect([...history.labels.values()]).toEqual(['a.spec.ts › kept [chromium]']);
+    expect(analyzeHistory(history).map((entry) => entry.key)).toEqual(['a.spec.ts › kept [chromium]']);
   });
 });
 
@@ -109,11 +109,11 @@ describe('the history file', () => {
     ['[]', '$', 'expected an object'],
     ['{"version":2}', '$.version', 'expected 1'],
     ['{"version":1}', '$.tests', 'expected an array'],
-    ['{"version":1,"tests":[["a"]],"runs":[]}', '$.tests[0]', 'expected a pair of strings'],
-    ['{"version":1,"tests":[["a","A"],["a","B"]],"runs":[]}', '$.tests[1]', 'duplicate test identity'],
-    ['{"version":1,"tests":[["a","A"]],"runs":[{"verdict":"PASS","outcomes":"PP","ms":[1,1]}]}', '$.runs[0].outcomes', 'expected 1 characters'],
-    ['{"version":1,"tests":[["a","A"]],"runs":[{"verdict":"PASS","outcomes":"X","ms":[1]}]}', '$.runs[0].outcomes', 'unknown outcome'],
-    ['{"version":1,"tests":[["a","A"]],"runs":[{"verdict":"PASS","outcomes":"P","ms":[]}]}', '$.runs[0].ms', 'expected one number'],
+    ['{"version":1,"tests":[["a"]],"runs":[]}', '$.tests[0]', 'expected a string'],
+    ['{"version":1,"tests":["a","a"],"runs":[]}', '$.tests[1]', 'duplicate test'],
+    ['{"version":1,"tests":["a"],"runs":[{"verdict":"PASS","outcomes":"PP","ms":[1,1]}]}', '$.runs[0].outcomes', 'expected 1 characters'],
+    ['{"version":1,"tests":["a"],"runs":[{"verdict":"PASS","outcomes":"X","ms":[1]}]}', '$.runs[0].outcomes', 'unknown outcome'],
+    ['{"version":1,"tests":["a"],"runs":[{"verdict":"PASS","outcomes":"P","ms":[]}]}', '$.runs[0].ms', 'expected one number'],
     ['{"version":1,"tests":[],"runs":[{"verdict":"MAYBE","outcomes":"","ms":[]}]}', '$.runs[0].verdict', 'expected PASS, WARN, or FAIL'],
   ])('rejects %s at %s', (text, path, detail) => {
     const error = thrown(() => parseHistory(text));

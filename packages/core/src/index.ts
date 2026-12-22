@@ -45,6 +45,7 @@ export {
   type TrendKind,
 } from './history.js';
 export { parsePlaywrightHtmlReport } from './html-report.js';
+export { matchKeys } from './identity.js';
 export { JSON_FORMAT_VERSION, renderJson, toJsonReport, type JsonReport } from './json-output.js';
 export { MAX_LABEL_CHARS, MAX_MARKDOWN_CHARS, escapeMarkdown, renderMarkdown, type MarkdownInput } from './markdown.js';
 export {

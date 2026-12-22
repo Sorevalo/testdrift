@@ -5,7 +5,8 @@
 import { ParseError } from './errors.js';
 import type { Verdict } from './evaluate.js';
 import { describeJsonType, getOwn, isJsonObject, parseJsonText, pathIndex, pathKey, type JsonObject } from './json.js';
-import { compareTests, isExecuted, isFlakyInRun, latencyMs, testLabel } from './metrics.js';
+import { matchKeys } from './identity.js';
+import { isExecuted, isFlakyInRun, latencyMs } from './metrics.js';
 import { compareStrings } from './order.js';
 import type { PlaywrightRun, TestCase } from './report.js';
 
@@ -24,18 +25,16 @@ export interface HistoryRun {
   readonly label: string | null;
   readonly verdict: Verdict;
   readonly wallMs: number;
-  /** Outcomes by test identity. */
+  /** Outcomes by match key (identity.ts), which is the same for a test in every report format. */
   readonly tests: ReadonlyMap<string, HistoryEntry>;
 }
 
 export interface History {
   /** Oldest first. */
   readonly runs: readonly HistoryRun[];
-  /** The latest label of every test, by identity. */
-  readonly labels: ReadonlyMap<string, string>;
 }
 
-export const EMPTY_HISTORY: History = { runs: [], labels: new Map() };
+export const EMPTY_HISTORY: History = { runs: [] };
 export const DEFAULT_HISTORY_RUNS = 50;
 export const MAX_HISTORY_RUNS = 500;
 /** Upper bound for the text of a history file, in UTF-16 code units. */
@@ -57,20 +56,19 @@ export function addToHistory(
   maxRuns = DEFAULT_HISTORY_RUNS,
 ): History {
   const tests = new Map<string, HistoryEntry>();
-  const labels = new Map(history.labels);
-  for (const test of [...run.tests].sort(compareTests)) {
-    tests.set(test.id, { outcome: outcomeOf(test), latencyMs: isExecuted(test) ? Math.round(latencyMs(test)) : 0 });
-    labels.set(test.id, testLabel(test));
-  }
+  for (const [test, key] of matchKeys(run.tests)) tests.set(key, { outcome: outcomeOf(test), latencyMs: isExecuted(test) ? Math.round(latencyMs(test)) : 0 });
   const startMs = run.info.startMs;
   const added: HistoryRun = { startMs, label: facts.label, verdict: facts.verdict, wallMs: Math.round(run.stats.durationMs), tests };
   const others = history.runs.filter((entry) => startMs === null || entry.startMs !== startMs);
   // Runs without a start time keep the order in which they were added.
   const at = startMs === null ? -1 : others.findIndex((entry) => entry.startMs !== null && entry.startMs > startMs);
   const runs = at === -1 ? [...others, added] : [...others.slice(0, at), added, ...others.slice(at)];
-  const kept = runs.slice(-Math.min(Math.max(1, maxRuns), MAX_HISTORY_RUNS));
-  const known = new Set(kept.flatMap((entry) => [...entry.tests.keys()]));
-  return { runs: kept, labels: new Map([...labels].filter(([id]) => known.has(id))) };
+  return { runs: runs.slice(-Math.min(Math.max(1, maxRuns), MAX_HISTORY_RUNS)) };
+}
+
+/** Every test of the history, sorted. */
+function keysOf(history: History): string[] {
+  return [...new Set(history.runs.flatMap((run) => [...run.tests.keys()]))].sort(compareStrings);
 }
 
 /** What a test did over the runs of a history. */
@@ -86,8 +84,8 @@ export type TrendKind =
   | 'stable';
 
 export interface TestTrend {
-  readonly id: string;
-  readonly label: string;
+  /** Names the test: `cart.spec.ts › cart › adds an item [chromium]`. */
+  readonly key: string;
   readonly kind: TrendKind;
   /** One character per run, oldest first: P, F, K, S, or `-` when the test was not in the run. */
   readonly outcomes: string;
@@ -102,8 +100,8 @@ export interface TestTrend {
   readonly failingSince: number | null;
 }
 
-function trendOf(id: string, label: string, runs: readonly HistoryRun[]): TestTrend {
-  const outcomes = runs.map((run) => run.tests.get(id)?.outcome ?? ABSENT);
+function trendOf(key: string, runs: readonly HistoryRun[]): TestTrend {
+  const outcomes = runs.map((run) => run.tests.get(key)?.outcome ?? ABSENT);
   const executed = outcomes.flatMap((outcome, index) => (outcome === ABSENT || outcome === 'S' ? [] : [{ failed: outcome === 'F', flaky: outcome === 'K', index }]));
   const failed = executed.filter((entry) => entry.failed).length;
   const flaky = executed.filter((entry) => entry.flaky).length;
@@ -123,8 +121,7 @@ function trendOf(id: string, label: string, runs: readonly HistoryRun[]): TestTr
   else if (failsNow) kind = 'new-failure';
   else if (flips === 1 && executed.at(-2)?.failed === true) kind = 'fixed';
   return {
-    id,
-    label,
+    key,
     kind,
     outcomes: outcomes.join(''),
     executed: executed.length,
@@ -139,11 +136,11 @@ function trendOf(id: string, label: string, runs: readonly HistoryRun[]): TestTr
 
 const KIND_ORDER: Readonly<Record<TrendKind, number>> = { 'new-failure': 0, broken: 1, flaky: 2, fixed: 3, stable: 4 };
 
-/** Every test's trend: what needs attention first, then by flake rate, then by label. */
+/** Every test's trend: what needs attention first, then by flake rate, then by name. */
 export function analyzeHistory(history: History): TestTrend[] {
-  return [...history.labels]
-    .map(([id, label]) => trendOf(id, label, history.runs))
-    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.flakeRate - a.flakeRate || b.failed - a.failed || compareStrings(a.label, b.label) || compareStrings(a.id, b.id));
+  return keysOf(history)
+    .map((key) => trendOf(key, history.runs))
+    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.flakeRate - a.flakeRate || b.failed - a.failed || compareStrings(a.key, b.key));
 }
 
 /**
@@ -151,9 +148,9 @@ export function analyzeHistory(history: History): TestTrend[] {
  * character per test and the latencies of the tests that executed.
  */
 export function renderHistory(history: History): string {
-  const tests = [...history.labels].sort(([, a], [, b]) => compareStrings(a, b));
+  const tests = keysOf(history);
   const runs = history.runs.map((run) => {
-    const entries = tests.map(([id]) => run.tests.get(id));
+    const entries = tests.map((key) => run.tests.get(key));
     return {
       start: run.startMs,
       label: run.label,
@@ -180,7 +177,7 @@ function isOutcome(value: string): value is HistoryOutcome {
   return value === 'P' || value === 'F' || value === 'K' || value === 'S';
 }
 
-function readRun(value: unknown, path: string, ids: readonly string[]): HistoryRun {
+function readRun(value: unknown, path: string, keys: readonly string[]): HistoryRun {
   if (!isJsonObject(value)) throw historyError(path, `expected an object, found ${describeJsonType(value)}`);
   const start = getOwn(value, 'start');
   const label = getOwn(value, 'label');
@@ -189,17 +186,17 @@ function readRun(value: unknown, path: string, ids: readonly string[]): HistoryR
   const outcomes = getOwn(value, 'outcomes');
   const latencies = getOwn(value, 'ms');
   if (verdict !== 'PASS' && verdict !== 'WARN' && verdict !== 'FAIL') throw historyError(pathKey(path, 'verdict'), 'expected PASS, WARN, or FAIL');
-  if (typeof outcomes !== 'string' || outcomes.length !== ids.length) throw historyError(pathKey(path, 'outcomes'), `expected ${String(ids.length)} characters, one per test`);
+  if (typeof outcomes !== 'string' || outcomes.length !== keys.length) throw historyError(pathKey(path, 'outcomes'), `expected ${String(keys.length)} characters, one per test`);
   if (!Array.isArray(latencies)) throw historyError(pathKey(path, 'ms'), `expected an array, found ${describeJsonType(latencies)}`);
   const tests = new Map<string, HistoryEntry>();
   let next = 0;
-  ids.forEach((id, index) => {
+  keys.forEach((key, index) => {
     const outcome = outcomes.charAt(index);
     if (outcome === ABSENT) return;
     if (!isOutcome(outcome)) throw historyError(pathKey(path, 'outcomes'), `unknown outcome ${JSON.stringify(outcome)}`);
     const latency: unknown = outcome === 'S' ? 0 : latencies[next++];
     if (typeof latency !== 'number' || !Number.isFinite(latency) || latency < 0) throw historyError(pathKey(path, 'ms'), 'expected one number of at least 0 per executed test');
-    tests.set(id, { outcome, latencyMs: latency });
+    tests.set(key, { outcome, latencyMs: latency });
   });
   return {
     startMs: typeof start === 'number' && Number.isFinite(start) ? start : null,
@@ -216,14 +213,12 @@ export function parseHistory(text: string): History {
   const value = parseJsonText(text, 'history');
   if (!isJsonObject(value)) throw historyError('$', `expected an object, found ${describeJsonType(value)}`);
   if (getOwn(value, 'version') !== 1) throw historyError('$.version', 'expected 1');
-  const labels = new Map<string, string>();
+  const keys = new Set<string>();
   listAt(value, 'tests').forEach((entry, index) => {
-    const pair: readonly unknown[] = Array.isArray(entry) ? (entry as unknown[]) : [];
-    const [id, label] = pair;
-    if (typeof id !== 'string' || typeof label !== 'string') throw historyError(pathIndex('$.tests', index), 'expected a pair of strings: identity and label');
-    if (labels.has(id)) throw historyError(pathIndex('$.tests', index), 'duplicate test identity');
-    labels.set(id, label);
+    if (typeof entry !== 'string') throw historyError(pathIndex('$.tests', index), `expected a string, found ${describeJsonType(entry)}`);
+    if (keys.has(entry)) throw historyError(pathIndex('$.tests', index), 'duplicate test');
+    keys.add(entry);
   });
-  const ids = [...labels.keys()];
-  return { runs: listAt(value, 'runs').map((run, index) => readRun(run, pathIndex('$.runs', index), ids)), labels };
+  const names = [...keys];
+  return { runs: listAt(value, 'runs').map((run, index) => readRun(run, pathIndex('$.runs', index), names)) };
 }
