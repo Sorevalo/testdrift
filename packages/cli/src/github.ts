@@ -5,7 +5,7 @@
 // every value placed in a workflow command is encoded; otherwise a title with
 // a line break could start a command of its own.
 import path from 'node:path';
-import { buildTestDetails, findRootDir, formatDuration, latencyMs, rerunCommand, testLabel, type Analysis, type Evaluation, type Problem, type TestCase, type TriggeredRule } from '@sorevalo/testdrift-core';
+import { failingPlace, findRootDir, formatDuration, latencyMs, rerunCommand, testLabel, type Analysis, type Evaluation, type Problem, type TestCase, type TriggeredRule } from '@sorevalo/testdrift-core';
 
 /** At most this many `::error::` and this many `::warning::` commands. */
 export const MAX_ANNOTATIONS_PER_LEVEL = 10;
@@ -61,11 +61,10 @@ function placeOf(file: string, line: number, rootDir: string | null, workspace: 
   return relative === '' || relative.startsWith('../') || path.isAbsolute(relative) ? undefined : { file: relative, line };
 }
 
-/** The line that failed, else the line of the test. */
+/** The line that failed, which may be in a page object or a helper; else the line of the test. */
 function testPlace(test: TestCase, rootDir: string | null, workspace: string): Annotation['place'] {
-  const failing = buildTestDetails(test, rootDir).attempts.flatMap((attempt) => attempt.errors.flatMap((error) => error.location ?? []));
-  const [, file = test.file, line = String(test.line ?? 1)] = /^(.*):(\d+)$/.exec(failing.at(test.status === 'failed' ? -1 : 0) ?? '') ?? [];
-  return placeOf(file, Number(line), rootDir, workspace);
+  const failing = failingPlace(test);
+  return (failing === null ? undefined : placeOf(failing.file, failing.line, rootDir, workspace)) ?? placeOf(test.file, test.line ?? 1, rootDir, workspace);
 }
 
 function problemAnnotation(problem: Problem, tests: readonly TestCase[], level: AnnotationLevel, rootDir: string | null, workspace: string): Annotation {

@@ -1,10 +1,10 @@
 // `testdrift` without process globals: every input and output goes through
 // CliIo, so tests run the whole command in memory.
-import { appendFile, stat, writeFile } from 'node:fs/promises';
+import { appendFile, writeFile } from 'node:fs/promises';
 import path, { resolve } from 'node:path';
 import { ParseError, renderJson, type Analysis, type Verdict } from '@sorevalo/testdrift-core';
 import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat, type ReportOptions } from './args.js';
-import { analyzeInputs, type ReportPart } from './analyze.js';
+import { analyzeInputs, reportFolder, type ReportPart } from './analyze.js';
 import { SEARCHED_PLACES, findReport } from './find-report.js';
 import { capStepSummary, renderGithub } from './github.js';
 import { updateHistory } from './history.js';
@@ -137,12 +137,7 @@ async function runCheck(options: CheckOptions, io: CliIo): Promise<ExitCode> {
 
 /** Where the attachments of a report may come from (report/files.ts). */
 async function attachmentSource({ path: report, run }: ReportPart, cwd: string): Promise<AttachmentSource> {
-  const absolute = resolve(cwd, report);
-  const isDirectory = await stat(absolute).then(
-    (entry) => entry.isDirectory(),
-    () => false,
-  );
-  const reportDir = isDirectory ? absolute : path.dirname(absolute);
+  const reportDir = await reportFolder(cwd, report);
   return run.format === 'html' ? { kind: 'html', reportDir } : { kind: 'json', reportDir, allowedDirs: [cwd] };
 }
 

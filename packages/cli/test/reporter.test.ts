@@ -1,20 +1,18 @@
 // The Playwright reporter in a real Playwright run (no browser needed), and
 // its types against the installed version of Playwright.
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { inflateRawSync } from 'node:zlib';
 import type { Reporter } from '@playwright/test/reporter';
-import { parseReport, type ReportModel, type TestDetails } from '@sorevalo/testdrift-core';
+import { parseReport, type TestDetails } from '@sorevalo/testdrift-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import TestDriftReporter from '../src/reporter.js';
-import { REPO_ROOT } from './helpers.js';
+import { playwrightDir, readReportPage, runPlaywright } from './playwright-run.js';
 
 const SPEC = `import { expect, test } from '@playwright/test';
 
 test.describe('cart', () => {
   test('adds an item', { tag: '@smoke' }, async ({}, testInfo) => {
-    console.log('adding');
+    console.log('printed-by-the-test');
     await testInfo.attach('note', { body: 'a note', contentType: 'text/plain' });
     await test.step('add', async () => { expect(1).toBe(1); });
   });
@@ -27,29 +25,14 @@ test.describe('cart', () => {
 });
 `;
 
-// Below the repository, so that Node finds @playwright/test and this package,
-// and with an output folder of its own: Playwright empties the default one.
-mkdirSync(path.join(REPO_ROOT, 'bench-results'), { recursive: true });
-const dir = mkdtempSync(path.join(REPO_ROOT, 'bench-results', 'reporter-'));
+const dir = playwrightDir();
 
 function config(options: string): string {
   return `export default { testDir: '.', outputDir: './out', retries: 1, workers: 1, projects: [{ name: 'one' }, { name: 'two' }], reporter: [['testdrift/reporter', ${options}]] };\n`;
 }
 
-function playwright(configFile: string, ...args: string[]) {
-  // Playwright sets FORCE_COLOR for its workers, and Node warns when NO_COLOR
-  // is set too. Neither these nor CI may come from the outer test run.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !['CI', 'NO_COLOR', 'FORCE_COLOR', 'DEBUG_COLORS'].includes(name)));
-  const result = spawnSync(process.execPath, [path.join(REPO_ROOT, 'node_modules', '@playwright', 'test', 'cli.js'), 'test', '--config', configFile, ...args], { cwd: dir, encoding: 'utf8', env });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-function readPage(folder: string): { model: ReportModel; details: TestDetails[] } {
-  const html = readFileSync(path.join(dir, folder, 'index.html'), 'utf8');
-  const payload = JSON.parse(/id="testdrift-data">([^<]*)</.exec(html)?.[1] ?? '') as { model: string; details: string[] };
-  const unpack = (block: string): unknown => JSON.parse(inflateRawSync(Buffer.from(block, 'base64')).toString('utf8'));
-  return { model: unpack(payload.model) as ReportModel, details: payload.details.flatMap((block) => unpack(block) as TestDetails[]) };
-}
+const playwright = (configFile: string, ...args: string[]) => runPlaywright(dir, configFile, ...args);
+const readPage = (folder: string) => readReportPage(path.join(dir, folder));
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -87,14 +70,14 @@ describe('testdrift/reporter in a real run', () => {
     expect(total?.attempts[0]?.errors[0]?.frame.find((line) => line.marked)?.number).toBe(10);
     expect(total?.attempts[0]?.steps.find((step) => step.title === 'compare the total')).toMatchObject({ failed: true, location: 'cart.spec.ts:10' });
     const added = at('cart › adds an item');
-    expect(added?.attempts[0]).toMatchObject({ stdout: 'adding\n' });
+    expect(added?.attempts[0]).toMatchObject({ stdout: 'printed-by-the-test\n' });
     expect(added?.attempts[0]?.attachments).toMatchObject([{ name: 'note', text: 'a note', path: null }]);
     expect(JSON.stringify({ model, details })).not.toContain(dir);
   });
 
   it('saves the run without details, usable as a baseline by the CLI and by the next run', () => {
     const saved = readFileSync(path.join(dir, 'testdrift-report', 'report.json'), 'utf8');
-    expect(saved).not.toContain('adding');
+    expect(saved).not.toContain('printed-by-the-test');
     const run = parseReport(saved, { details: true });
     expect(run.tests).toHaveLength(10);
     expect(run.tests.every((test) => test.attempts.every((attempt) => attempt.parallelIndex === 0 && attempt.details?.steps.length === 0))).toBe(true);

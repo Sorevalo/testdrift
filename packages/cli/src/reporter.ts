@@ -1,20 +1,15 @@
 // The Playwright reporter: `reporter: [['testdrift/reporter']]` writes the
 // TestDrift report at the end of every run, in place of Playwright's own HTML
-// report. It turns the finished run into the shape of Playwright's JSON
-// report, with the steps that the JSON reporter leaves out, and hands it to
-// the same pipeline as `testdrift report`.
-//
-// Playwright's types are described here instead of imported, so the package
-// has no dependency on it; test/reporter.test.ts checks them against the
-// installed version.
+// report. It hands the finished run to the same pipeline as `testdrift report`.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_POLICY, ParseError, analyzeReports, parsePolicy } from '@sorevalo/testdrift-core';
 import { readBaselineText, readPolicyText } from './analyze.js';
 import { DEFAULT_REPORT_DIR } from './args.js';
 import { updateHistory } from './history.js';
-import { InputError } from './input.js';
+import { InputError, SAVED_RUN } from './input.js';
 import { openInBrowser } from './open.js';
+import { runToJson, savedRun, type RunConfig, type RunOutcome, type RunSuite } from './report/run-json.js';
 import { reportSummary } from './report/summary.js';
 import { writeReport } from './report/write.js';
 
@@ -38,159 +33,6 @@ export interface TestDriftReporterOptions {
   readonly failOnVerdict?: boolean;
   /** Set by Playwright: the folder of the config file. */
   readonly configDir?: string;
-}
-
-interface Location {
-  readonly file: string;
-  readonly line: number;
-  readonly column: number;
-}
-interface RunError {
-  readonly message?: string;
-  readonly stack?: string;
-  readonly value?: string;
-  readonly snippet?: string;
-  readonly location?: Location;
-}
-interface RunStep {
-  readonly title: string;
-  readonly startTime: Date;
-  readonly duration: number;
-  readonly error?: RunError;
-  readonly location?: Location;
-  readonly steps: readonly RunStep[];
-}
-interface RunAnnotation {
-  readonly type: string;
-  readonly description?: string;
-}
-interface RunResult {
-  readonly retry: number;
-  readonly workerIndex: number;
-  readonly parallelIndex: number;
-  readonly status: string;
-  readonly startTime: Date;
-  readonly duration: number;
-  readonly errors: readonly RunError[];
-  readonly attachments: readonly { readonly name: string; readonly contentType: string; readonly path?: string; readonly body?: Uint8Array }[];
-  readonly stdout: readonly (string | Uint8Array)[];
-  readonly stderr: readonly (string | Uint8Array)[];
-  readonly steps: readonly RunStep[];
-  readonly annotations?: readonly RunAnnotation[];
-}
-interface RunTest {
-  readonly id: string;
-  readonly title: string;
-  readonly location: Location;
-  readonly annotations: readonly RunAnnotation[];
-  readonly tags?: readonly string[];
-  readonly results: readonly RunResult[];
-  outcome(): string;
-}
-interface RunSuite {
-  readonly title: string;
-  readonly suites: readonly RunSuite[];
-  readonly tests: readonly RunTest[];
-  readonly location?: Location;
-}
-interface RunConfig {
-  readonly rootDir: string;
-  readonly version: string;
-  readonly workers: number;
-  readonly metadata?: unknown;
-  readonly shard?: { readonly current: number; readonly total: number } | null;
-}
-interface RunOutcome {
-  readonly status: string;
-  readonly startTime: Date;
-  readonly duration: number;
-}
-
-type Json = Record<string, unknown>;
-
-const posix = (file: string): string => file.split(path.sep).join('/');
-
-/** Playwright wraps the message and the code frame in one text; so do its other reporters. */
-function errorJson(error: RunError): Json {
-  const text = error.message ?? error.value ?? '';
-  const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 10);
-  return {
-    message: [text, error.snippet, frames.join('\n')].filter((part) => part !== undefined && part !== '').join('\n\n'),
-    ...(error.location === undefined ? {} : { location: error.location }),
-  };
-}
-
-function stepJson(step: RunStep): Json {
-  return {
-    title: step.title,
-    startTime: step.startTime.toISOString(),
-    duration: Math.max(0, step.duration),
-    ...(step.error === undefined ? {} : { error: { message: step.error.message ?? step.error.value ?? '' } }),
-    ...(step.location === undefined ? {} : { location: step.location }),
-    steps: step.steps.map(stepJson),
-  };
-}
-
-function outputJson(chunks: readonly (string | Uint8Array)[]): Json[] {
-  return chunks.map((chunk) => (typeof chunk === 'string' ? { text: chunk } : { buffer: Buffer.from(chunk).toString('base64') }));
-}
-
-function resultJson(result: RunResult): Json {
-  const errors = result.errors.map(errorJson);
-  return {
-    workerIndex: result.workerIndex,
-    parallelIndex: result.parallelIndex,
-    status: result.status,
-    duration: Math.max(0, result.duration),
-    retry: result.retry,
-    startTime: result.startTime.toISOString(),
-    ...(errors[0] === undefined ? {} : { error: { message: result.errors[0]?.message ?? result.errors[0]?.value ?? '' } }),
-    errors,
-    annotations: result.annotations ?? [],
-    steps: result.steps.map(stepJson),
-    stdout: outputJson(result.stdout),
-    stderr: outputJson(result.stderr),
-    attachments: result.attachments.map(({ name, contentType, path: file, body }) => ({ name, contentType, ...(file === undefined ? {} : { path: file }), ...(body === undefined ? {} : { body: Buffer.from(body).toString('base64') }) })),
-  };
-}
-
-function suiteJson(suite: RunSuite, projectName: string, rootDir: string): Json {
-  return {
-    title: suite.title,
-    specs: suite.tests.map((test) => ({
-      id: test.id,
-      title: test.title,
-      file: posix(path.relative(rootDir, test.location.file)),
-      line: test.location.line,
-      column: test.location.column,
-      tags: (test.tags ?? []).map((tag) => tag.replace(/^@/, '')),
-      tests: [{ projectName, status: test.outcome(), annotations: test.annotations, results: test.results.map(resultJson) }],
-    })),
-    suites: suite.suites.map((child) => suiteJson(child, projectName, rootDir)),
-  };
-}
-
-function countOutcomes(suite: RunSuite, counts: Record<string, number>): Record<string, number> {
-  for (const test of suite.tests) counts[test.outcome()] = (counts[test.outcome()] ?? 0) + 1;
-  for (const child of suite.suites) countOutcomes(child, counts);
-  return counts;
-}
-
-/** The finished run in the shape of Playwright's JSON report. The root suite holds projects, those hold files. */
-export function runToJson(config: RunConfig, root: RunSuite, outcome: RunOutcome): Json {
-  const counts = countOutcomes(root, {});
-  return {
-    config: { rootDir: config.rootDir, version: config.version, workers: config.workers, shard: config.shard ?? null, metadata: config.metadata ?? {} },
-    suites: root.suites.flatMap((project) => project.suites.map((file) => suiteJson(file, project.title, config.rootDir))),
-    errors: [],
-    stats: { startTime: outcome.startTime.toISOString(), duration: outcome.duration, expected: counts['expected'] ?? 0, skipped: counts['skipped'] ?? 0, unexpected: counts['unexpected'] ?? 0, flaky: counts['flaky'] ?? 0 },
-  };
-}
-
-/** Leaves out what only the viewer needs, so the saved file stays small enough to keep as a baseline. */
-function withoutDetails(report: Json): Json {
-  const heavy = new Set(['steps', 'stdout', 'stderr', 'attachments']);
-  return JSON.parse(JSON.stringify(report, (key, value: unknown) => (heavy.has(key) ? [] : value))) as Json;
 }
 
 export default class TestDriftReporter {
@@ -229,8 +71,7 @@ export default class TestDriftReporter {
     const baseDir = options.configDir ?? process.cwd();
     const displayDir = options.outputFolder ?? DEFAULT_REPORT_DIR;
     const outDir = path.resolve(baseDir, displayDir);
-    const report = runToJson(config, root, outcome);
-    const reportText = JSON.stringify(report);
+    const reportText = JSON.stringify(runToJson(config, root, outcome));
     const policyText = await readPolicyText(baseDir, options.policy);
     const policy = policyText === undefined ? DEFAULT_POLICY : parsePolicy(policyText);
     const baselineText = await readBaselineText(baseDir, options.baseline, policy.limits.maxReportBytes);
@@ -249,7 +90,8 @@ export default class TestDriftReporter {
       theme: options.theme ?? 'dark',
     });
     await mkdir(outDir, { recursive: true });
-    await writeFile(path.join(outDir, 'report.json'), `${JSON.stringify(withoutDetails(report))}\n`, 'utf8');
+    const saved = savedRun(config, root, outcome, analysis.current.run.info, { project: path.resolve(baseDir), report: outDir });
+    await writeFile(path.join(outDir, SAVED_RUN), `${JSON.stringify(saved)}\n`, 'utf8');
 
     const color = process.stdout.isTTY && (process.env['NO_COLOR'] ?? '') === '';
     const codes = { red: 31, yellow: 33, green: 32 } as const;

@@ -1,5 +1,6 @@
 // Reads the inputs of a command and runs the shared pipeline.
-import { resolve } from 'node:path';
+import { stat } from 'node:fs/promises';
+import path, { resolve } from 'node:path';
 import { DEFAULT_POLICY, MAX_POLICY_CHARS, analyzeRuns, groupReports, mergeRuns, parsePolicy, parseReport, type Analysis, type PlaywrightRun } from '@sorevalo/testdrift-core';
 import { STDIN_PATH, quote } from './args.js';
 import { InputError, decodeUtf8, readCapped, readFileCapped, readReportCapped, type InputSource } from './input.js';
@@ -46,6 +47,23 @@ export async function readBaselineText(cwd: string, baseline: string | undefined
   return decodeUtf8(await readReportCapped(resolve(cwd, baseline), maxBytes, { subject: 'baseline report', displayPath: baseline, limitName: 'limits.maxReportBytes' }));
 }
 
+/** The folder of a report: the one the user named, or the one that holds the file. */
+export async function reportFolder(cwd: string, report: string): Promise<string> {
+  const absolute = resolve(cwd, report);
+  const isDirectory = await stat(absolute).then(
+    (entry) => entry.isDirectory(),
+    () => false,
+  );
+  return isDirectory ? absolute : path.dirname(absolute);
+}
+
+/** The TestDrift reporter saves the root directory relative to its report, so that the file names no local folder. */
+async function withLocatedRoot(run: PlaywrightRun, cwd: string, report: string): Promise<PlaywrightRun> {
+  const { rootDir } = run.info;
+  if (rootDir === null || report === STDIN_PATH || path.isAbsolute(rootDir) || /^[A-Za-z]:/.test(rootDir)) return run;
+  return { ...run, info: { ...run.info, rootDir: resolve(await reportFolder(cwd, report), rootDir) } };
+}
+
 /** Several reports must be the parts of one run; runs that share tests are compared, not joined. */
 function inOneRun(parts: readonly ReportPart[]): readonly ReportPart[] {
   const groups = groupReports(parts.map((part) => part.run)).map((runs) => runs.flatMap((run) => parts.find((part) => part.run === run) ?? []));
@@ -69,7 +87,7 @@ export async function analyzeInputs(options: AnalyzeInputsOptions): Promise<Anal
     const subject = reports.length === 1 ? 'report' : `report ${quote(report)}`;
     const source: InputSource = { subject: 'report', displayPath: report, limitName: 'limits.maxReportBytes' };
     const bytes = report === STDIN_PATH ? await readCapped(options.stdin(), maxReportBytes, source) : await readReportCapped(resolve(cwd, report), maxReportBytes, source);
-    parts.push({ path: report, run: parseReport(decodeUtf8(bytes), { maxReportBytes, subject, details }) });
+    parts.push({ path: report, run: await withLocatedRoot(parseReport(decodeUtf8(bytes), { maxReportBytes, subject, details }), cwd, report) });
   }
   const baselineText = await readBaselineText(cwd, options.baseline, maxReportBytes);
   const baseline = baselineText === undefined ? null : parseReport(baselineText, { maxReportBytes, subject: 'baseline report' });
