@@ -91,7 +91,7 @@ export function issueText(model: ReportModel, test: TestView, details: TestDetai
 /** A prompt with everything the report knows; the page snapshot comes from Playwright's `error-context`. */
 export function promptText(model: ReportModel, test: TestView, details: TestDetails, attemptIndex: number): string {
   const context = details.attempts[attemptIndex]?.attachments.find((attachment) => attachment.name === 'error-context')?.text ?? null;
-  const snapshot = context === null ? null : /^# Page snapshot\n+([\s\S]*?)(?=\n# |$)/m.exec(context)?.[1]?.trim();
+  const snapshot = context === null ? null : /(?:^|\n)# Page snapshot\n+([\s\S]*?)(?=\n# |$)/.exec(context)?.[1]?.trim();
   return [
     'A Playwright test fails. Find the most likely cause and suggest a fix. Say whether the test or the application is wrong, prefer web-first assertions, and do not add fixed waits.',
     issueText(model, test, details, attemptIndex).trimEnd(),
