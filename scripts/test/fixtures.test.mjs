@@ -59,6 +59,36 @@ describe('fixtures/reports', () => {
   });
 });
 
+describe('fixtures/showcase', () => {
+  const dir = new URL('../../fixtures/showcase/', import.meta.url);
+  const read = (/** @type {string} */ name) => readFileSync(new URL(name, dir), 'utf8');
+
+  it.each(['index.html', 'baseline.html'])('%s keeps errors and steps, but no local paths, host names, or URLs', (name) => {
+    const texts = htmlReportEntryTexts(read(name));
+    expect(texts.length).toBeGreaterThan(1);
+    for (const text of [read(name), ...texts]) expect(findLeaks(text, { hostname: os.hostname() })).toEqual([]);
+    expect(texts.join('\n')).toContain('Before Hooks');
+  });
+
+  it('history.json holds the runs and no local data', () => {
+    const text = read('history.json');
+    expect(findLeaks(text, { hostname: os.hostname() })).toEqual([]);
+    expect(JSON.parse(text)).toMatchObject({ version: 1, runs: Array.from({ length: 9 }, (_, index) => ({ label: `nightly ${String(index + 1)}` })) });
+  });
+
+  it('data/ holds exactly the screenshots that the report shows, without text metadata', () => {
+    const texts = htmlReportEntryTexts(read('index.html')).join('\n');
+    const shown = new Set([...texts.matchAll(/"path":\s*"data\/([^"]+)"/g)].map((match) => match[1]));
+    const names = readdirSync(new URL('data/', dir));
+    expect(new Set(names)).toEqual(shown);
+    for (const name of names) {
+      const bytes = readFileSync(new URL(`data/${name}`, dir));
+      expect(bytes.subarray(1, 4).toString('latin1'), name).toBe('PNG');
+      expect(bytes.toString('latin1'), name).not.toMatch(/tEXt|iTXt|zTXt|eXIf/);
+    }
+  });
+});
+
 describe('sanitizeReport', () => {
   const root = '/Users/someone/work/testdrift/examples/demo';
   const raw = {

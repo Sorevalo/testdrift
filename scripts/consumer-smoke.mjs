@@ -4,9 +4,11 @@
  * consumer-smoke: installs the three packed tarballs into an empty directory
  * outside the monorepo, the way a consumer would, and checks (AGENTS.md §2):
  *
- * 1. `testdrift --help`, `testdrift --version`, and `testdrift check` on two
- *    JSON report fixtures (PASS → exit 0, FAIL → exit 1), an HTML report file,
- *    and an HTML report directory read through its index.html;
+ * 1. `testdrift --help`, `testdrift --version`, `testdrift check` on two JSON
+ *    report fixtures (PASS → exit 0, FAIL → exit 1), an HTML report file, and
+ *    an HTML report directory read through its index.html; `testdrift report`
+ *    writes a page with the viewer from the package; and
+ *    `testdrift/reporter` loads without Playwright installed;
  * 2. linting `.js` specs through an `eslint.config.mjs` and an
  *    `eslint.config.cjs` that load `configs.recommended`, while
  *    typescript-eslint is not installed;
@@ -24,7 +26,7 @@
  *    npm pack does not create the directory)
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CUTOFF_EXCLUSIVE } from './check-pins.mjs';
@@ -207,7 +209,7 @@ async function main() {
   // 1. The CLI, through the bin link npm created.
   const testdrift = path.join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'testdrift.cmd' : 'testdrift');
   const help = run(testdrift, ['--help'], dir);
-  check(help.status === 0 && help.stdout.startsWith('Usage: testdrift check'), 'testdrift --help exits with 0', help);
+  check(help.status === 0 && help.stdout.startsWith('Usage: testdrift report'), 'testdrift --help exits with 0', help);
   const versionOutput = run(testdrift, ['--version'], dir);
   check(versionOutput.status === 0 && versionOutput.stdout === `${String(version)}\n`, `testdrift --version prints ${String(version)}`, versionOutput);
   const healthy = run(testdrift, ['check', '--report', 'healthy.json'], dir);
@@ -222,6 +224,15 @@ async function main() {
   );
   const htmlDir = run(testdrift, ['check', '--report', 'playwright-report'], dir);
   check(htmlDir.status === 0 && htmlDir.stdout.startsWith('## TestDrift verdict: PASS\n'), 'testdrift check on the playwright-report directory: PASS, exit 0', htmlDir);
+  const report = run(testdrift, ['report', 'flaky.html', '--title', 'Smoke'], dir);
+  const page = path.join(dir, 'testdrift-report', 'index.html');
+  check(
+    report.status === 0 && existsSync(page) && readFileSync(page, 'utf8').includes('<title>FAIL · Smoke</title>') && readFileSync(page, 'utf8').includes('<script>'),
+    'testdrift report writes testdrift-report/index.html with the viewer inside',
+    report,
+  );
+  const reporter = run(process.execPath, ['--input-type=module', '--eval', "const { default: Reporter } = await import('testdrift/reporter'); console.log(typeof new Reporter({}).onEnd);"], dir);
+  check(reporter.status === 0 && reporter.stdout === 'function\n', 'testdrift/reporter loads, and needs no Playwright to do so', reporter);
   const schema = path.join(dir, 'node_modules', ...PUBLISHED_NAMES['packages/cli'].split('/'), 'testdrift.policy.schema.json');
   check(existsSync(schema), 'the CLI package ships testdrift.policy.schema.json');
 
