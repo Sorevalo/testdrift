@@ -87,6 +87,20 @@ describe('fixtures/showcase', () => {
       expect(bytes.toString('latin1'), name).not.toMatch(/tEXt|iTXt|zTXt|eXIf/);
     }
   });
+
+  it('small/ holds one small WebP file for each of them, without metadata', () => {
+    const names = readdirSync(new URL('small/', dir));
+    expect(names).toEqual(readdirSync(new URL('data/', dir)).map((name) => name.replace(/\.png$/, '.webp')));
+    let total = 0;
+    for (const name of names) {
+      const bytes = readFileSync(new URL(`small/${name}`, dir));
+      expect([bytes.toString('latin1', 0, 4), bytes.toString('latin1', 8, 12)], name).toEqual(['RIFF', 'WEBP']);
+      expect(bytes.toString('latin1'), name).not.toMatch(/EXIF|XMP /);
+      total += bytes.length;
+    }
+    // They are part of the web app's script, which has a budget (scripts/verify-dist.mjs).
+    expect(total).toBeLessThan(60_000);
+  });
 });
 
 describe('sanitizeReport', () => {

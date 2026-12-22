@@ -13,9 +13,6 @@ import { renderError } from './error-box.js';
 import { onPicked, wireFilePicker } from './files.js';
 import { isSampleName, type InputFile, type ReportInput, type SampleName, type SourcesView, type WorkerRequest } from './protocol.js';
 
-/** Screenshots of the bundled example, by their path in its report. */
-const SAMPLE_FILES = new Map(Object.entries(import.meta.glob('../../../fixtures/showcase/data/*.png', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [`data/${path.split('/').at(-1) ?? ''}`, url]));
-
 type Files = readonly InputFile[] | Promise<readonly InputFile[]>;
 
 export interface ReportPageOptions {
@@ -252,8 +249,6 @@ export class ReportPage {
   #urlOf(attachment: AttachmentView): Promise<string | null> {
     const { path } = attachment;
     if (path === null) return Promise.resolve(attachment.base64 === null ? null : this.#urlOfBase64(attachment, attachment.base64));
-    const bundled = this.#sources?.sample === 'broken' ? SAMPLE_FILES.get(path) : undefined;
-    if (bundled !== undefined) return Promise.resolve(bundled);
     const known = this.#urls.get(path) ?? this.#requestFile(path);
     this.#urls.set(path, known);
     return known;

@@ -66,6 +66,22 @@ describe('bundled examples', () => {
     expect(details.id).toBe(model.tests[failed]?.id);
     expect(details.attempts.flatMap((attempt) => attempt.attachments).map((attachment) => attachment.path)).toEqual([expect.stringMatching(/^data\/[0-9a-f]{40}\.png$/)]);
   });
+
+  it('the broken run brings its screenshots along, so that none is ever requested', async () => {
+    const ask = startWorker();
+    const { model, report: id } = expectType(await ask({ type: 'open', input: { kind: 'sample', sample: 'broken' }, policyText: null }), 'report');
+    const pictures = new Set<string>();
+    for (const test of model.tests.keys()) {
+      const { details } = expectType(await ask({ type: 'details', report: id, test }), 'details');
+      for (const { path } of details.attempts.flatMap((attempt) => attempt.attachments)) {
+        const { file } = expectType(await ask({ type: 'attachment', report: id, test, path: path ?? '' }), 'attachment');
+        const bytes = new Uint8Array(await (file ?? new Blob()).arrayBuffer());
+        expect([path, String.fromCharCode(...bytes.slice(0, 4)), String.fromCharCode(...bytes.slice(8, 12))]).toEqual([path, 'RIFF', 'WEBP']);
+        pictures.add(path ?? '');
+      }
+    }
+    expect(pictures.size).toBe(11);
+  });
 });
 
 describe('what a drop may contain', () => {

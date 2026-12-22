@@ -9,7 +9,9 @@
  *   with several deliberate faults, including error texts, steps, console
  *   output, and screenshots of the last failed attempts;
  * - `baseline.html`: the same suite without faults;
- * - `history.json`: eight earlier runs with other faults, and this one.
+ * - `history.json`: eight earlier runs with other faults, and this one;
+ * - `small/`: the same screenshots as small WebP files. The web app has them
+ *   built in, so that its example causes no request.
  *
  * Every file comes from real runs. Unlike the other fixtures, errors and steps
  * are kept in full, so the sanitizer here cleans them with the same rules:
@@ -19,12 +21,14 @@
  * This is a manual step, not part of CI, like gen-fixtures.mjs. It needs the
  * built packages (`npm run build`) and Chromium.
  *
- * Usage: node scripts/gen-showcase.mjs
+ * Usage: node scripts/gen-showcase.mjs [--small]
+ *   --small only writes small/ again, from data/
  */
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { chromium } from '@playwright/test';
 import { buildHtmlReport, decodeHtmlReport } from './lib/html-report.mjs';
 import { REPO_ROOT, isMainModule } from './lib/workspace.mjs';
 import { FIXTURE_ROOT, findLeaks, htmlReportEntryTexts } from './sanitize-fixture.mjs';
@@ -153,7 +157,52 @@ function runDemo(faults, workDir) {
   return run.status;
 }
 
+/** Size and quality at which text in the screenshots is still easy to read. */
+const SMALL_SCALE = 0.75;
+const SMALL_QUALITY = 0.3;
+
+/** Writes every screenshot of data/ to small/ as WebP. The browser that the demo runs in does the encoding. */
+async function writeSmallPictures() {
+  const from = path.join(SHOWCASE_DIR, 'data');
+  const to = path.join(SHOWCASE_DIR, 'small');
+  await rm(to, { recursive: true, force: true });
+  await mkdir(to, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const name of (await readdir(from)).sort()) {
+      const source = `data:image/png;base64,${(await readFile(path.join(from, name))).toString('base64')}`;
+      const small = await page.evaluate(
+        async ({ source, scale, quality }) => {
+          // This function runs in the page; the scripts are checked without browser types.
+          const { Image, document } = /** @type {any} */ (globalThis);
+          const picture = new Image();
+          picture.src = source;
+          await picture.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(picture.naturalWidth * scale);
+          canvas.height = Math.round(picture.naturalHeight * scale);
+          const context = canvas.getContext('2d');
+          if (context === null) throw new Error('no canvas');
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL('image/webp', quality);
+        },
+        { source, scale: SMALL_SCALE, quality: SMALL_QUALITY },
+      );
+      await writeFile(path.join(to, name.replace(/\.png$/, '.webp')), Buffer.from(small.replace(/^data:image\/webp;base64,/, ''), 'base64'));
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`gen-showcase: wrote ${path.relative(REPO_ROOT, to)}`);
+}
+
 async function main() {
+  if (process.argv.includes('--small')) {
+    await writeSmallPictures();
+    return;
+  }
   const core = await import(path.join(REPO_ROOT, 'packages', 'core', 'dist', 'index.js'));
   const workDir = await mkdtemp(path.join(os.tmpdir(), 'testdrift-showcase-'));
   let history = core.EMPTY_HISTORY;
@@ -175,6 +224,7 @@ async function main() {
       for (const file of new Set(screenshots)) await copyFile(path.join(rawDir, ...file.split('/')), path.join(SHOWCASE_DIR, ...file.split('/')));
     }
     await writeFile(path.join(SHOWCASE_DIR, 'history.json'), core.renderHistory(history));
+    await writeSmallPictures();
     console.log(`gen-showcase: wrote ${path.relative(REPO_ROOT, SHOWCASE_DIR)}`);
   } finally {
     await rm(workDir, { recursive: true, force: true });

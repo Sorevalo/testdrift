@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUDGETS,
   REQUIRED_FILES,
+  checkAssets,
   checkBudgets,
   checkHeaders,
   checkHtml,
@@ -167,6 +168,13 @@ describe('checkJs', () => {
   });
 });
 
+describe('checkAssets', () => {
+  it('rejects anything that the page would request later', () => {
+    expect(checkAssets(new Set(['index.html', 'favicon.svg', 'assets/index-1.js', 'assets/index-1.css']))).toEqual([]);
+    expect(checkAssets(new Set(['assets/shot-1.png', 'assets/report-1.json', 'assets/index-1.js'])).map((problem) => problem.split(':')[0])).toEqual(['assets/shot-1.png', 'assets/report-1.json']);
+  });
+});
+
 describe('checkBudgets', () => {
   it('measures index.html raw, JS and CSS gzipped, and every file', () => {
     // Incompressible bytes from a fixed xorshift sequence, so gzip cannot shrink them below the budget.
@@ -186,7 +194,7 @@ describe('checkBudgets', () => {
     ]);
     expect(problems).toHaveLength(4);
     expect(problems[0]).toMatch(/^index\.html is 30001 bytes \(budget 30000\)$/);
-    expect(problems[1]).toMatch(/^JavaScript is \d+ bytes gzip \(budget 110000\)$/);
+    expect(problems[1]).toMatch(/^JavaScript is \d+ bytes gzip \(budget 150000\)$/);
     expect(problems[2]).toMatch(/^CSS is \d+ bytes gzip \(budget 12000\)$/);
     expect(problems[3]).toBe('assets/big.svg is 500001 bytes (budget 500000 per file)');
   });

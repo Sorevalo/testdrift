@@ -168,7 +168,7 @@ export class Session {
   #openSample(name: SampleName, policy: Policy): SessionReport {
     const sample = this.#samples[name];
     const read = (title: string, text: string, details: boolean): OpenRun =>
-      openRun([{ found: { name: title, text, attachments: new AttachmentFiles([], '') }, run: parseReport(text, { maxReportBytes: Math.max(policy.limits.maxReportBytes, text.length), details }) }], title.split(', ').at(-1));
+      openRun([{ found: { name: title, text, attachments: new AttachmentFiles(sample.files ?? [], '') }, run: parseReport(text, { maxReportBytes: Math.max(policy.limits.maxReportBytes, text.length), details }) }], title.split(', ').at(-1));
     const baseline = sample.baseline === undefined ? null : read(sample.baseline.name, sample.baseline.report, false);
     this.#replace(read(sample.name, sample.report, true), name, baseline, [], sample.history === undefined ? EMPTY_HISTORY : parseHistory(sample.history), []);
     return this.judge(policy);
