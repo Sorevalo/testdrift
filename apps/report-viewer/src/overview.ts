@@ -12,24 +12,6 @@ import { KIND_WORD, STATUS_ORDER, STATUS_WORD, duration, percent } from './text.
 const PROBLEMS_SHOWN = 8;
 const SLOWEST_SHOWN = 6;
 
-/** The run in one or two sentences. */
-export function summarySentence(model: ReportModel): string {
-  const { total, executed, failed, flaky, skippedWithoutReason } = model.counts;
-  if (total === 0) return 'The report contains no tests, so nothing was checked.';
-  if (executed === 0) return `${total === 1 ? 'The only test was' : `All ${String(total)} tests were`} skipped, so nothing was checked.`;
-  const causes = model.problems.filter((problem) => problem.failed.length > 0).length;
-  const sentences: string[] = [];
-  if (failed === 0) {
-    const all = executed === 1 ? 'The test' : `All ${String(executed)} tests`;
-    sentences.push(flaky === 0 ? `${all} passed in ${duration(model.run.wallMs)}.` : `${all} passed, ${String(flaky)} only on a retry.`);
-  } else {
-    sentences.push(`${String(failed)} of ${plural(executed, 'test')} failed${causes < failed ? `, and they come down to ${plural(causes, 'problem')}` : ''}.`);
-    if (flaky > 0) sentences.push(`${String(flaky)} more passed only on a retry.`);
-  }
-  if (skippedWithoutReason > 0) sentences.push(`${String(skippedWithoutReason)} ${skippedWithoutReason === 1 ? 'is' : 'are'} skipped without a reason.`);
-  return sentences.join(' ');
-}
-
 /** Where the tests behind a rule are. */
 const RULE_ROUTES: Readonly<Partial<Record<RuleId, Partial<Route>>>> = {
   'failOn.failedTests': { query: 'status:failed' },
@@ -99,7 +81,7 @@ function verdictCard(context: ViewerContext): HTMLElement {
       'div',
       { class: 'verdict-main' },
       h('p', { class: 'verdict-word', attrs: { id: 'verdict-badge' }, text: model.verdict }),
-      h('p', { class: 'verdict-text', attrs: { id: 'verdict-text' }, text: summarySentence(model) }),
+      h('p', { class: 'verdict-text', attrs: { id: 'verdict-text' }, text: model.summary }),
       h(
         'div',
         { class: 'verdict-actions' },

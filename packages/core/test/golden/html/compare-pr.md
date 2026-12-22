@@ -1,6 +1,8 @@
 ## TestDrift verdict: PASS
 
-No policy rule triggered.
+All 24 tests passed in 4.4 s. No policy rule triggered.
+
+### Numbers
 
 | Metric | Value |
 | --- | --- |

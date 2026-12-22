@@ -1,6 +1,19 @@
 ## TestDrift verdict: FAIL
 
-2 FAIL rules and 0 WARN rules triggered.
+All 2 tests were skipped, so nothing was checked.
+
+### Skipped without a reason
+
+- home.spec.ts › home page › explains in the footer that the data is synthetic \[chromium\]
+
+### Policy
+
+| Level | Finding | Rule |
+| --- | --- | --- |
+| FAIL | All 2 tests were skipped; no test executed. | `failOn.emptyRun` |
+| FAIL | 1 test skipped without a reason (allowed: 0). | `failOn.skippedWithoutReason` |
+
+### Numbers
 
 | Metric | Value |
 | --- | --- |
@@ -12,23 +25,6 @@
 | CI time (all attempts) | 205 ms |
 | Wall time | 891 ms |
 | Worker restarts (usually after failures) | 0 |
-
-### Triggered rules
-
-| Level | Rule | Observed | Threshold |
-| --- | --- | --- | --- |
-| FAIL | `failOn.emptyRun` | yes | enabled |
-| FAIL | `failOn.skippedWithoutReason` | 1 | 0 |
-
-#### FAIL · `failOn.emptyRun`
-
-All 2 tests were skipped; no test executed.
-
-#### FAIL · `failOn.skippedWithoutReason`
-
-1 test skipped without a reason (allowed: 0).
-
-- home.spec.ts › home page › explains in the footer that the data is synthetic \[chromium\]
 
 ---
 

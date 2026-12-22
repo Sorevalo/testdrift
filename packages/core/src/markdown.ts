@@ -1,10 +1,20 @@
+// The pull request summary: what happened, why, and how to run it again. The
+// numbers and the policy rules come after the problems, because the reader
+// wants to know what to do first.
+import { rerunCommand } from './commands.js';
 import type { RunComparison } from './compare.js';
 import type { Evaluation, TriggeredRule } from './evaluate.js';
 import { formatDuration, formatOptionalDuration, formatPercent, formatSignedDuration, formatSignedPercent } from './format.js';
-import type { RunMetrics, TestRef } from './metrics.js';
+import { compareTests, isExecuted, isSkippedWithoutReason, latencyMs, testLabel, type RunMetrics, type TestRef } from './metrics.js';
+import type { Problem } from './problems.js';
+import type { PlaywrightRun, TestCase } from './report.js';
+import { describeRun } from './summary.js';
 
 export interface MarkdownInput {
+  readonly run: PlaywrightRun;
   readonly metrics: RunMetrics;
+  /** The causes behind failed and flaky tests, biggest first. */
+  readonly problems: readonly Problem[];
   readonly evaluation: Evaluation;
   readonly comparison?: RunComparison | undefined;
 }
@@ -14,6 +24,9 @@ export const MAX_MARKDOWN_CHARS = 60_000;
 /** Longest piece of input text (a test label) rendered before it is cut with "…". */
 export const MAX_LABEL_CHARS = 300;
 const MAX_LISTED = 20;
+/** Tests named under one problem; the report has the rest. */
+const MAX_TESTS_PER_PROBLEM = 5;
+const MAX_COMMAND_CHARS = 1000;
 const TRUNCATION_RESERVE = 200;
 
 const ZERO_WIDTH_SPACE = '\u200B';
@@ -52,22 +65,6 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${String(count)} ${count === 1 ? singular : pluralForm}`;
 }
 
-function formatRuleValue(rule: TriggeredRule, value: number | boolean, role: 'observed' | 'threshold'): string {
-  if (typeof value === 'boolean') {
-    if (role === 'threshold') return value ? 'enabled' : 'disabled';
-    return value ? 'yes' : 'no';
-  }
-  switch (rule.unit) {
-    case 'share':
-      return formatPercent(value);
-    case 'ms':
-      return formatDuration(value);
-    case 'tests':
-    case 'flag':
-      return String(value);
-  }
-}
-
 function testList(tests: readonly TestRef[], moreTests: number): string[] {
   const lines = tests.map((test) => `- ${escapeMarkdown(test.label)}`);
   if (moreTests > 0) lines.push(`- …and ${String(moreTests)} more`);
@@ -93,17 +90,91 @@ function summaryRows(metrics: RunMetrics): string[] {
   ];
 }
 
-function ruleSections(evaluation: Evaluation): string[] {
-  if (evaluation.rules.length === 0) return [];
-  const lines = ['', '### Triggered rules', '', '| Level | Rule | Observed | Threshold |', '| --- | --- | --- | --- |'];
-  for (const rule of evaluation.rules) {
-    lines.push(`| ${rule.level} | \`${rule.id}\` | ${formatRuleValue(rule, rule.observed, 'observed')} | ${formatRuleValue(rule, rule.threshold, 'threshold')} |`);
+/** One line per test, with the projects it failed in side by side. */
+function groupedLabels(tests: readonly TestCase[]): string[] {
+  const projects = new Map<string, string[]>();
+  for (const test of tests) {
+    const place = [test.file, ...test.titlePath].join(' › ');
+    projects.set(place, [...(projects.get(place) ?? []), test.projectName]);
   }
+  return [...projects].map(([place, names]) => escapeMarkdown(`${place} [${names.join(', ')}]`));
+}
+
+function problemList(problems: readonly Problem[], testsOf: (problem: Problem) => readonly TestCase[], isNew: ReadonlySet<string>): string[] {
+  const lines: string[] = [];
+  problems.slice(0, MAX_LISTED).forEach((problem, index) => {
+    const tests = testsOf(problem);
+    const fresh = tests.filter((test) => isNew.has(test.id)).length;
+    const newness = fresh === 0 ? '' : fresh === tests.length ? ', new' : `, ${String(fresh)} new`;
+    lines.push(`${String(index + 1)}. **${escapeMarkdown(problem.title)}** (${plural(tests.length, 'test')}${newness})`);
+    const labels = groupedLabels(tests);
+    for (const label of labels.slice(0, MAX_TESTS_PER_PROBLEM)) lines.push(`   - ${label}`);
+    if (labels.length > MAX_TESTS_PER_PROBLEM) lines.push(`   - …and ${String(labels.length - MAX_TESTS_PER_PROBLEM)} more`);
+  });
+  if (problems.length > MAX_LISTED) lines.push('', `…and ${plural(problems.length - MAX_LISTED, 'more problem')}`);
+  return lines;
+}
+
+/**
+ * A command to paste into a terminal. File and project names are untrusted, so
+ * one with anything that could end the code block, or read as something else
+ * than a command, is left out.
+ */
+function rerunSection(tests: readonly TestCase[]): string[] {
+  const command = rerunCommand(tests.map((test) => ({ file: test.file, line: test.line, project: test.projectName })));
+  if (command.length > MAX_COMMAND_CHARS || !/^[\w ./:=+,%()[\]'\\-]+$/.test(command)) return [];
+  return ['', 'Run the failed tests again:', '', '```sh', command, '```'];
+}
+
+function problemSections(problems: readonly Problem[], comparison: RunComparison | undefined): string[] {
+  const failing = problems.filter((problem) => problem.failed.length > 0);
+  const flaky = problems.filter((problem) => problem.failed.length === 0);
+  const refs = [...(comparison?.newFailures ?? []), ...(comparison?.newFlaky ?? [])];
+  const isNew = new Set(refs.map((test) => test.id));
+  const lines: string[] = [];
+  if (failing.length > 0) {
+    lines.push('', `### ${failing.length === 1 ? 'The problem to fix' : `${String(failing.length)} problems to fix`}`, '', ...problemList(failing, (problem) => problem.failed, isNew));
+    lines.push(...rerunSection(failing.flatMap((problem) => problem.failed)));
+  }
+  if (flaky.length > 0) lines.push('', '### Passed only on a retry', '', ...problemList(flaky, (problem) => problem.flaky, isNew));
+  return lines;
+}
+
+function capped(items: readonly string[]): string[] {
+  const lines = items.slice(0, MAX_LISTED).map((item) => `- ${item}`);
+  if (items.length > MAX_LISTED) lines.push(`- …and ${String(items.length - MAX_LISTED)} more`);
+  return lines;
+}
+
+/** The tests behind rules that no problem names. A failed test is slow because it waited, so it is not listed again. */
+function findings(run: PlaywrightRun, evaluation: Evaluation, comparison: RunComparison | undefined): string[] {
+  const failed = new Set(run.tests.filter((test) => test.status === 'failed').map((test) => test.id));
+  const lines: string[] = [];
   for (const rule of evaluation.rules) {
-    lines.push('', `#### ${rule.level} · \`${rule.id}\``, '', rule.message);
-    if (rule.tests.length > 0) lines.push('', ...testList(rule.tests, rule.moreTests));
+    if (rule.id === 'failOn.skippedWithoutReason') {
+      lines.push('', '### Skipped without a reason', '', ...capped(groupedLabels(run.tests.filter(isSkippedWithoutReason).sort(compareTests))));
+    } else if (rule.id === 'warnOn.p95DurationMs') {
+      const slow = run.tests.filter((test) => isExecuted(test) && !failed.has(test.id) && latencyMs(test) > Number(rule.threshold)).sort((a, b) => latencyMs(b) - latencyMs(a) || compareTests(a, b));
+      if (slow.length > 0) lines.push('', '### Slow tests', '', ...capped(slow.map((test) => `${escapeMarkdown(testLabel(test))}: ${formatDuration(latencyMs(test))}`)));
+    } else if (rule.id === 'compare.warnOn.p95Regression') {
+      const slower = (comparison?.slowerTests ?? []).filter((change) => change.deltaMs > Number(rule.threshold) && !failed.has(change.test.id));
+      if (slower.length > 0) lines.push('', '### Slower than in the baseline', '', ...capped(slower.map((change) => `${escapeMarkdown(change.test.label)}: ${formatDuration(change.baselineMs)} → ${formatDuration(change.currentMs)}`)));
+    }
   }
   return lines;
+}
+
+function policySection(evaluation: Evaluation): string[] {
+  if (evaluation.rules.length === 0) return [];
+  const row = ({ level, id, message }: TriggeredRule): string => `| ${level} | ${message} | \`${id}\` |`;
+  return ['', '### Policy', '', '| Level | Finding | Rule |', '| --- | --- | --- |', ...evaluation.rules.map(row)];
+}
+
+/** A run with a missing shard can look better than it is. */
+function incompleteNote({ info }: PlaywrightRun): string[] {
+  const { missingShards } = info;
+  if (missingShards.length === 0) return [];
+  return ['', `**This run is not complete: ${missingShards.length === 1 ? 'shard' : 'shards'} ${missingShards.join(', ')} ${missingShards.length === 1 ? 'has' : 'have'} no report here.**`];
 }
 
 function compareSection(comparison: RunComparison): string[] {
@@ -131,16 +202,12 @@ function compareSection(comparison: RunComparison): string[] {
   return lines;
 }
 
-function outlierSection(metrics: RunMetrics): string[] {
-  if (metrics.slowOutliers.length === 0) return [];
-  const shown = metrics.slowOutliers.slice(0, MAX_LISTED);
-  const lines = ['', '### Slow outliers (informational)', '', 'Slower than 3 × the median of their file and than 2 s.', ''];
-  for (const outlier of shown) {
-    lines.push(`- ${escapeMarkdown(outlier.test.label)}: ${formatDuration(outlier.latencyMs)} (file median ${formatDuration(outlier.fileMedianMs)})`);
-  }
-  const more = metrics.slowOutliers.length - shown.length;
-  if (more > 0) lines.push(`- …and ${String(more)} more`);
-  return lines;
+function outlierSection(run: PlaywrightRun, metrics: RunMetrics): string[] {
+  const failed = new Set(run.tests.filter((test) => test.status === 'failed').map((test) => test.id));
+  const outliers = metrics.slowOutliers.filter((outlier) => !failed.has(outlier.test.id));
+  if (outliers.length === 0) return [];
+  const items = outliers.map((outlier) => `${escapeMarkdown(outlier.test.label)}: ${formatDuration(outlier.latencyMs)} (file median ${formatDuration(outlier.fileMedianMs)})`);
+  return ['', '### Slow outliers (informational)', '', 'Slower than 3 × the median of their file and than 2 s.', '', ...capped(items)];
 }
 
 /** Keeps whole lines until the budget is used, then appends "…and K more" (K = omitted non-empty lines). */
@@ -163,22 +230,21 @@ function truncate(lines: readonly string[]): string {
  * Renders the verdict as a GitHub-flavoured Markdown PR summary. Output
  * depends only on the input: identical input gives byte-identical Markdown.
  */
-export function renderMarkdown({ metrics, evaluation, comparison }: MarkdownInput): string {
-  const failCount = evaluation.rules.filter((rule) => rule.level === 'FAIL').length;
-  const warnCount = evaluation.rules.length - failCount;
-  const headline =
-    evaluation.rules.length === 0
-      ? 'No policy rule triggered.'
-      : `${plural(failCount, 'FAIL rule')} and ${plural(warnCount, 'WARN rule')} triggered.`;
+export function renderMarkdown({ run, metrics, problems, evaluation, comparison }: MarkdownInput): string {
   const lines = [
     `## TestDrift verdict: ${evaluation.verdict}`,
     '',
-    headline,
+    `${describeRun(run, problems)}${evaluation.rules.length === 0 ? ' No policy rule triggered.' : ''}`,
+    ...incompleteNote(run),
+    ...problemSections(problems, comparison),
+    ...findings(run, evaluation, comparison),
+    ...policySection(evaluation),
+    ...(comparison ? compareSection(comparison) : []),
+    '',
+    '### Numbers',
     '',
     ...summaryRows(metrics),
-    ...ruleSections(evaluation),
-    ...(comparison ? compareSection(comparison) : []),
-    ...outlierSection(metrics),
+    ...outlierSection(run, metrics),
     '',
     '---',
     '',

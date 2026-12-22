@@ -1,6 +1,27 @@
 ## TestDrift verdict: WARN
 
-0 FAIL rules and 1 WARN rule triggered.
+All 24 tests passed in 4.0 s.
+
+### Slower than in the baseline
+
+- account.spec.ts › account › lists the recent orders \[chromium\]: 160 ms → 2.7 s
+- catalog.spec.ts › catalog › finds products by name \[chromium\]: 100 ms → 2.6 s
+
+### Policy
+
+| Level | Finding | Rule |
+| --- | --- | --- |
+| WARN | P95 latency grew from 287 ms to 2.6 s, by 2.3 s (+804.5%); allowed: 1.0 s and 20%. | `compare.warnOn.p95Regression` |
+
+### Compare with baseline
+
+| Metric | Baseline | Current | Change |
+| --- | --- | --- | --- |
+| P95 latency (last attempt) | 287 ms | 2.6 s | +2.3 s (+804.5%) |
+
+In both runs: 25 · added: 0 · removed: 0 · new failures: 0 · new flaky: 0
+
+### Numbers
 
 | Metric | Value |
 | --- | --- |
@@ -12,27 +33,6 @@
 | CI time (all attempts) | 8.3 s |
 | Wall time | 4.0 s |
 | Worker restarts (usually after failures) | 0 |
-
-### Triggered rules
-
-| Level | Rule | Observed | Threshold |
-| --- | --- | --- | --- |
-| WARN | `compare.warnOn.p95Regression` | 2.3 s | 1.0 s |
-
-#### WARN · `compare.warnOn.p95Regression`
-
-P95 latency grew from 287 ms to 2.6 s, by 2.3 s (+804.5%); allowed: 1.0 s and 20%.
-
-- account.spec.ts › account › lists the recent orders \[chromium\]
-- catalog.spec.ts › catalog › finds products by name \[chromium\]
-
-### Compare with baseline
-
-| Metric | Baseline | Current | Change |
-| --- | --- | --- | --- |
-| P95 latency (last attempt) | 287 ms | 2.6 s | +2.3 s (+804.5%) |
-
-In both runs: 25 · added: 0 · removed: 0 · new failures: 0 · new flaky: 0
 
 ### Slow outliers (informational)
 

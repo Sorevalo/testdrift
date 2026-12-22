@@ -1,7 +1,8 @@
 import type { Analysis } from './analyze.js';
 import type { RunComparison } from './compare.js';
 import type { TriggeredRule, Verdict } from './evaluate.js';
-import type { RunMetrics } from './metrics.js';
+import type { FailureKind } from './error-text.js';
+import { toTestRef, type RunMetrics, type TestRef } from './metrics.js';
 import type { Policy } from './policy.js';
 
 /**
@@ -18,6 +19,8 @@ export interface JsonReport {
   readonly verdict: Verdict;
   /** FAIL rules before WARN rules, then by rule id. */
   readonly rules: readonly TriggeredRule[];
+  /** Why tests failed or were flaky; tests with the same cause are one problem. Most failed tests first. */
+  readonly problems: readonly { readonly id: string; readonly kind: FailureKind; readonly title: string; readonly failed: readonly TestRef[]; readonly flaky: readonly TestRef[] }[];
   readonly metrics: RunMetrics;
   /** Metrics of the baseline report; null without a baseline. */
   readonly baselineMetrics: RunMetrics | null;
@@ -33,6 +36,7 @@ export function toJsonReport(analysis: Analysis): JsonReport {
     formatVersion: JSON_FORMAT_VERSION,
     verdict: analysis.evaluation.verdict,
     rules: analysis.evaluation.rules,
+    problems: analysis.problems.map(({ id, kind, title, failed, flaky }) => ({ id, kind, title, failed: failed.map(toTestRef), flaky: flaky.map(toTestRef) })),
     metrics: analysis.current.metrics,
     baselineMetrics: analysis.baseline?.metrics ?? null,
     comparison: analysis.comparison,

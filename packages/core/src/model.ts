@@ -14,8 +14,8 @@ import { measureHealth } from './health.js';
 import { analyzeHistory, type History, type TrendKind } from './history.js';
 import { byMatchKey, matchKeys } from './identity.js';
 import { compareTests, ciTimeMs, isExecuted, isFlakyInRun, isRetried, isSkippedWithoutReason, latencyMs } from './metrics.js';
-import { groupProblems } from './problems.js';
 import type { Annotation, AttemptStatus, PlaywrightRun, ReportFormat, TestCase, TestStatus } from './report.js';
+import { describeRun } from './summary.js';
 import { formatUtcTime } from './time.js';
 
 /** What happened to a test since the baseline. */
@@ -182,6 +182,8 @@ export interface ReportModel {
   readonly title: string;
   readonly run: RunView;
   readonly verdict: Verdict;
+  /** What happened, in one or two sentences. */
+  readonly summary: string;
   /** FAIL rules before WARN rules, then by rule id. */
   readonly rules: readonly RuleView[];
   readonly counts: CountsView;
@@ -341,7 +343,7 @@ export function buildReportModel(analysis: Analysis, options: ReportModelOptions
   const sorted = [...run.tests].sort(compareTests);
   const indexOf = new Map(sorted.map((test, index) => [test.id, index]));
   const at = (test: TestCase): number => indexOf.get(test.id) ?? -1;
-  const problems = groupProblems(run);
+  const { problems } = analysis;
   const problemOf = new Map(problems.flatMap((problem, index) => [...problem.failed, ...problem.flaky].map((test): [string, number] => [test.id, index])));
   const outliers = new Map(metrics.slowOutliers.map((outlier) => [outlier.test.id, outlier]));
   const changes = buildChanges(analysis, indexOf);
@@ -405,6 +407,7 @@ export function buildReportModel(analysis: Analysis, options: ReportModelOptions
       buildUrl: info.buildUrl,
     },
     verdict: analysis.evaluation.verdict,
+    summary: describeRun(run, problems),
     rules: analysis.evaluation.rules.map(({ id, level, message }) => ({ id, level, message })),
     counts: {
       total: tests.length,

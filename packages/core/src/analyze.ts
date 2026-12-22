@@ -4,6 +4,7 @@ import { renderMarkdown } from './markdown.js';
 import { computeMetrics, type RunMetrics } from './metrics.js';
 import { DEFAULT_POLICY, parsePolicy, type Policy } from './policy.js';
 import { parseReport } from './detect.js';
+import { groupProblems, type Problem } from './problems.js';
 import type { PlaywrightRun } from './report.js';
 
 export interface AnalyzeInput {
@@ -28,6 +29,8 @@ export interface Analysis {
   readonly baseline: AnalyzedRun | null;
   readonly comparison: RunComparison | null;
   readonly evaluation: Evaluation;
+  /** The causes behind the failed and flaky tests of the judged run, biggest first. */
+  readonly problems: readonly Problem[];
   readonly markdown: string;
 }
 
@@ -42,8 +45,9 @@ export function analyzeRuns(run: PlaywrightRun, baselineRun: PlaywrightRun | nul
   const baseline = baselineRun === null ? null : measure(baselineRun);
   const comparison = baseline === null ? null : compareRuns(baseline.run, current.run, { minSampleForPercentiles });
   const evaluation = evaluatePolicy({ run: current.run, metrics: current.metrics, policy, comparison: comparison ?? undefined });
-  const markdown = renderMarkdown({ metrics: current.metrics, evaluation, comparison: comparison ?? undefined });
-  return { policy, current, baseline, comparison, evaluation, markdown };
+  const problems = groupProblems(run);
+  const markdown = renderMarkdown({ run, metrics: current.metrics, problems, evaluation, comparison: comparison ?? undefined });
+  return { policy, current, baseline, comparison, evaluation, problems, markdown };
 }
 
 /**
