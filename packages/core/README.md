@@ -30,6 +30,7 @@ buildReportModel(analysis, { title: 'Shop e2e' }); // everything the report view
 | `parseReport(text, options?)` | One report as a `PlaywrightRun`; `details: true` also reads steps, attachments, and console output |
 | `groupReports(runs)`, `mergeRuns(runs)` | Tell shards of one run from separate runs, and join them |
 | `buildReportModel`, `buildTestDetails` | The data of the report viewer, and of one test in it |
+| `failingPlace(test)` | The exact file and line where a test failed |
 | `addToHistory`, `mergeHistories`, `parseHistory`, `renderHistory`, `analyzeHistory` | Outcomes over several runs |
 | `rerunCommand(targets)` | A quoted `npx playwright test …` command |
 | `scanSpecLite(source)` | A line-based scan of a spec file; heuristic |

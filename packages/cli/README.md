@@ -8,7 +8,7 @@
 - **`testdrift report`** writes the same report from a Playwright report that is there already.
 - **`testdrift check`** judges a run by a policy, prints Markdown, JSON, or GitHub annotations, and sets the exit code.
 
-> **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`. The report and the reporter come with `0.4.0`.
+> **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`. The report and the reporter are new in `0.4.0`.
 
 Node.js `^22.13.0 || >=24`. The only dependency is [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core). Nothing here makes a network request.
 

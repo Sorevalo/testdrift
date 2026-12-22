@@ -17,7 +17,7 @@ Every failure opens with its code, screenshots, steps, and console output, and c
 - **Author:** Milan Ivanović ([`@imilann`](https://github.com/imilann)) · Senior QA Engineer / QA Lead
 - **Contact:** `support@sorevalo.com` · **License:** MIT
 
-> **Status:** `0.x`. npm has `0.3.0`: the core, the ESLint plugin, and `testdrift check`. The report on this page (`testdrift report`, the Playwright reporter, joining shards) is on `main` and comes with `0.4.0`. Every number in this README is measured; nothing is projected.
+> **Status:** `0.x`, so options and output may still change before `1.0.0`. The core, the ESLint plugin, and the CLI are published on npm (`0.4.0`, the first version with the report and the Playwright reporter). Every number in this README is measured; nothing is projected.
 
 ---
 
@@ -42,7 +42,7 @@ export default defineConfig({
 npx testdrift report
 ```
 
-Both write `testdrift-report/`: a page that opens from disk, from a CI artifact, or from any web server and never connects to anything, with the screenshots next to it (or inside it, with `--single-file`). For the 25 tests of this repository's demo the page is 93 kB; Playwright's `index.html` of the same run is 534 kB.
+Both write `testdrift-report/`: a page that opens from disk, from a CI artifact, or from any web server and never connects to anything, with the screenshots next to it (or inside it, with `--single-file`). For the 25 tests of this repository's demo the page is 94 kB; Playwright's `index.html` of the same run is 534 kB.
 
 **Without installing anything**, drop the `playwright-report` folder, its `index.html`, a JSON report, or the ZIP file of a CI artifact on [testdrift.sorevalo.com](https://testdrift.sorevalo.com). It is analyzed in the page itself.
 
@@ -221,13 +221,13 @@ All reports, specs, and demo tests in this repository are synthetic. No employer
 - **Pin cutoff:** dev dependencies published on or before `2026-11-23` (UTC), enforced by `scripts/check-pins.mjs`; security exceptions are listed with advisory links in `scripts/pin-exceptions.json`.
 - **npm settings:** `save-exact`, `ignore-scripts`, `engine-strict`, `audit-level=high`; CI installs with `npm ci`.
 - **Releases:** published on npm from GitHub Actions ([`release.yml`](.github/workflows/release.yml)) with npm Trusted Publishing and provenance: [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core), [`@sorevalo/eslint-plugin-testdrift`](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift), and [`testdrift`](https://www.npmjs.com/package/testdrift).
-- **Measured status** (`main` on 2026-12-22; the same commands run in CI on every pull request; updated at each release):
-  - **Tests:** 1322 Vitest tests in 57 files across the core, the ESLint plugin, the CLI and its reporter, the report viewer, the web app, and the repository scripts.
+- **Measured status** (release `0.4.0`; the same commands run in CI on every pull request; updated at each release):
+  - **Tests:** 1325 Vitest tests in 57 files across the core, the ESLint plugin, the CLI and its reporter, the report viewer, the web app, and the repository scripts.
   - **End-to-end:** 119 Playwright tests in Chromium: the built web app, served with the production headers, and the page that `testdrift report` writes, opened from disk. They cover every view, the keyboard, addresses and the back button, report folders, ZIP artifacts, several runs at once, history, screenshots, the policy panel, copying, no network connections from the page or its Worker, no request at all while everything is used with the network switched off, XSS payloads and 20,000-test reports, 390 px and 1440 px layouts, and an axe-core gate (no serious or critical violations, Night and Day).
   - **Parity:** the web app and the CLI give the same verdict and byte-identical Markdown for all 7 JSON and 8 HTML report fixtures, 6 compare pairs (2 JSON, 2 HTML, 2 mixed), and a custom policy.
   - **Dogfooding:** the 25 demo tests and the web app's e2e specs are linted with `configs.strict` (0 findings); the demo run (its JSON report and its unmodified HTML report) and the e2e run are gated with `testdrift check` (`PASS`).
-  - **Speed:** a 20,000-test JSON report (6.4 MB) is analyzed in 69 ms, the same tests as an HTML report in 178 ms (median of 7 runs, Node `22.18.0`, darwin arm64; `npm run bench`).
-  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 77.1 kB, ESLint plugin 15.9 kB, CLI with the report viewer 60.2 kB.
+  - **Speed:** a 20,000-test JSON report (6.4 MB) is analyzed in 66 ms, the same tests as an HTML report in 169 ms (median of 7 runs, Node `22.18.0`, darwin arm64; `npm run bench`).
+  - **Packages:** `publint --strict` and `@arethetypeswrong/cli` pass for all three packages; packed sizes: core 77.4 kB, ESLint plugin 15.9 kB, CLI with the report viewer 60.2 kB.
   - **Consumer smoke:** the packed tarballs install and run on Node `22.13.0` and the latest Node 24 (CLI on JSON and HTML reports, `testdrift report`, `testdrift/reporter` without Playwright installed, ESM and CommonJS ESLint configs without `typescript-eslint`, then a TypeScript spec with `typescript-eslint`).
   - **`npm audit`:** 0 vulnerabilities.
-  - **Bundle sizes** (web app, checked by `scripts/verify-dist.mjs`): `index.html` 14.7 kB; JavaScript 143.0 kB gzip in total (page with the report viewer 25.3 kB, Worker with the core and the four examples 117.7 kB, of which 44 kB are the screenshots of an example); CSS 9.1 kB gzip. Budgets: 30 kB, 150 kB, and 12 kB.
+  - **Bundle sizes** (web app, checked by `scripts/verify-dist.mjs`): `index.html` 14.7 kB; JavaScript 143.1 kB gzip in total (page with the report viewer 25.3 kB, Worker with the core and the four examples 117.8 kB, of which 44 kB are the screenshots of an example); CSS 9.1 kB gzip. Budgets: 30 kB, 150 kB, and 12 kB.
