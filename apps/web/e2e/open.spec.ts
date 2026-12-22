@@ -1,33 +1,15 @@
 // Everything a QA engineer has at hand: the report folder, the ZIP file of a
 // CI artifact, several runs at once, and a history file. Screenshots are shown
 // from memory, under the production Content-Security-Policy.
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { zipOf } from '../test/zip.js';
-import { SHOWCASE_DIR, chooseFile, expect, openAnalyzer, openReport, reportTitle, showView, test } from './support/fixtures.js';
+import { SHOWCASE_DIR, chooseFile, expect, expectScreenshot, openAnalyzer, openReport, reportFolder, reportTitle, showView, test } from './support/fixtures.js';
 
-/** The showcase as Playwright leaves it on disk. */
-function reportFolder(parent: string, name = 'playwright-report'): string {
-  const folder = path.join(parent, name);
-  mkdirSync(folder, { recursive: true });
-  cpSync(path.join(SHOWCASE_DIR, 'index.html'), path.join(folder, 'index.html'));
-  cpSync(path.join(SHOWCASE_DIR, 'data'), path.join(folder, 'data'), { recursive: true });
-  return folder;
-}
-
-/** The screenshot of the first failure, scrolled into view. */
-async function firstScreenshot(page: Page): Promise<Locator> {
+async function openFirstFailure(page: Page): Promise<void> {
   await showView(page, 'Tests');
   await page.getByRole('button', { name: 'Open the first failure' }).click();
-  const image = page.getByTestId('test-detail').getByRole('img', { name: 'screenshot' });
-  await image.scrollIntoViewIfNeeded();
-  return image;
-}
-
-/** Zero until the picture is really decoded, whatever its address says. */
-function pictureWidth(image: Locator): Promise<number> {
-  return image.evaluate((element: HTMLImageElement) => element.naturalWidth);
 }
 
 test.describe('opening reports', { tag: '@smoke' }, () => {
@@ -35,9 +17,8 @@ test.describe('opening reports', { tag: '@smoke' }, () => {
     await openAnalyzer(page);
     await chooseFile(page, 'Choose a folder', reportFolder(testInfo.outputDir));
     await expect(reportTitle(page, 'playwright-report')).toBeVisible();
-    const image = await firstScreenshot(page);
-    await expect(image).toHaveAttribute('src', /^blob:/);
-    await expect.poll(() => pictureWidth(image)).toBeGreaterThan(0);
+    await openFirstFailure(page);
+    await expectScreenshot(page);
 
     await test.step('the screenshot opens large and closes with Escape', async () => {
       await page.getByRole('button', { name: 'Enlarge screenshot' }).click();
@@ -60,15 +41,15 @@ test.describe('opening reports', { tag: '@smoke' }, () => {
     );
     await openAnalyzer(page);
     await openReport(page, zip, 'playwright-report.zip');
-    const image = await firstScreenshot(page);
-    await expect.poll(() => pictureWidth(image)).toBeGreaterThan(0);
+    await openFirstFailure(page);
+    await expectScreenshot(page);
+    await expect(page.getByTestId('test-detail')).not.toContainText('open the whole playwright-report folder');
   });
 
   test('index.html alone says how to see the screenshots', async ({ page }) => {
     await openAnalyzer(page);
     await openReport(page, path.join(SHOWCASE_DIR, 'index.html'), 'index.html');
-    await showView(page, 'Tests');
-    await page.getByRole('button', { name: 'Open the first failure' }).click();
+    await openFirstFailure(page);
     await expect(page.getByTestId('test-detail')).toContainText('screenshot: open the whole playwright-report folder, not only index.html, to see it.');
   });
 

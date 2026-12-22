@@ -2,12 +2,13 @@
 // CLI writes. The `guard` fixture runs in every test: it
 // records console errors and warnings, uncaught page errors, dialogs,
 // Content-Security-Policy violations, and requests that leave the page's
-// origin or open a connection, and fails the test if any of them happened.
+// origin, open a connection, or ask the site for anything but the page
+// itself, and fails the test if any of them happened.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page, type Request } from '@playwright/test';
 
 export { expect };
 
@@ -22,10 +23,18 @@ const CLI = path.join(REPO_ROOT, 'packages', 'cli', 'dist', 'cli.js');
 /** Request types that open a connection from script; the CSP forbids all of them. */
 const CONNECTION_TYPES = new Set(['fetch', 'xhr', 'websocket', 'eventsource', 'ping']);
 
+/** What a page of the site consists of, next to its logo. Pictures of a report never come from the site. */
+const PAGE_TYPES = new Set(['document', 'script', 'stylesheet']);
+
+function isPartOfSite(request: Request): boolean {
+  const { protocol, pathname } = new URL(request.url());
+  return !protocol.startsWith('http') || PAGE_TYPES.has(request.resourceType()) || pathname === '/favicon.svg';
+}
+
 export interface Guard {
   /** Everything that went wrong so far; the test fails if it is not empty at the end. */
   readonly problems: string[];
-  /** URL of every request the page and its Worker made, in order. */
+  /** URL of every request the page and its Worker made, in order; `blob:` ones are read from memory. */
   readonly requests: string[];
   /** Returns the problems recorded so far and forgets them (for tests that cause one on purpose). */
   drain(): string[];
@@ -59,6 +68,7 @@ export const test = base.extend<{ guard: Guard }>({
         // A page from disk may only load files next to it; `file:` has the origin "null".
         if (new URL(url).origin !== (url.startsWith('file:') ? 'null' : origin)) problems.push(`request to another origin: ${url}`);
         if (CONNECTION_TYPES.has(request.resourceType())) problems.push(`${request.resourceType()} request: ${url}`);
+        if (!isPartOfSite(request)) problems.push(`${request.resourceType()} request to the site: ${url}`);
       });
       await use({
         problems,
@@ -151,8 +161,27 @@ export async function openReport(page: Page, file: Upload, name: string): Promis
   await expect(reportTitle(page, name)).toBeVisible();
 }
 
+/** The showcase as Playwright leaves it on disk, screenshots included. */
+export function reportFolder(parent: string, name = 'playwright-report'): string {
+  const folder = path.join(parent, name);
+  mkdirSync(folder, { recursive: true });
+  cpSync(path.join(SHOWCASE_DIR, 'index.html'), path.join(folder, 'index.html'));
+  cpSync(path.join(SHOWCASE_DIR, 'data'), path.join(folder, 'data'), { recursive: true });
+  return folder;
+}
+
+/** Scrolls to the screenshot of the open test and waits until the browser has decoded it, whatever its address says. */
+export async function expectScreenshot(page: Page): Promise<void> {
+  const image = page.getByTestId('test-detail').getByRole('img', { name: 'screenshot' });
+  await image.scrollIntoViewIfNeeded();
+  await expect(image).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+}
+
+export const VIEWS = ['Overview', 'Tests', 'Timeline', 'Changes', 'History'] as const;
+
 /** Shows one of the views of the report. */
-export async function showView(page: Page, name: 'Overview' | 'Tests' | 'Timeline' | 'Changes' | 'History'): Promise<void> {
+export async function showView(page: Page, name: (typeof VIEWS)[number]): Promise<void> {
   await page.getByRole('tab', { name }).click();
 }
 

@@ -1,6 +1,6 @@
-// Every bundled example shows its verdict, and switching between them makes no
-// request at all: they are part of the Worker bundle.
-import { expect, openAnalyzer, reportTitle, showView, test } from './support/fixtures.js';
+// What the bundled examples show. They are part of the Worker bundle, pictures
+// included; no-requests.spec.ts watches the network while they are used.
+import { expect, expectScreenshot, openAnalyzer, reportTitle, showView, test } from './support/fixtures.js';
 
 const EXAMPLES = [
   { button: 'All passed', title: 'Demo shop, all passed', verdict: 'PASS' },
@@ -10,10 +10,8 @@ const EXAMPLES = [
 ] as const;
 
 test.describe('bundled examples', { tag: '@smoke' }, () => {
-  test('each example shows its verdict without a single request', async ({ page, guard }) => {
+  test('each example shows its verdict', async ({ page }) => {
     await openAnalyzer(page);
-    const before = guard.requests.length;
-
     for (const example of EXAMPLES) {
       await test.step(example.button, async () => {
         const button = page.getByRole('button', { name: example.button });
@@ -31,8 +29,6 @@ test.describe('bundled examples', { tag: '@smoke' }, () => {
       await page.getByRole('button', { name: 'Load clean spec' }).click();
       await expect(page.getByText('No heuristic findings.')).toBeVisible();
     });
-
-    expect(guard.requests.slice(before)).toEqual([]);
   });
 
   test('a run where everything passed shows its time, and asks for no bug reports', async ({ page }) => {
@@ -46,15 +42,13 @@ test.describe('bundled examples', { tag: '@smoke' }, () => {
     await expect(page.getByRole('button', { name: 'Bug report' })).toHaveCount(0);
   });
 
-  test('the first example fills every view, with screenshots from this site only', async ({ page }) => {
+  test('the first example fills every view', async ({ page }) => {
     await openAnalyzer(page);
     await expect(page.getByTestId('verdict-text')).toContainText('14 of 46 tests failed, and they come down to 7 problems.');
 
     await showView(page, 'Tests');
     await page.getByRole('button', { name: 'Open the first failure' }).click();
-    const screenshot = page.getByTestId('test-detail').getByRole('img', { name: 'screenshot' });
-    await screenshot.scrollIntoViewIfNeeded();
-    await expect.poll(() => screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await expectScreenshot(page);
 
     await showView(page, 'Timeline');
     await expect(page.getByText('4 workers')).not.toHaveCount(0);
