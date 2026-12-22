@@ -6,8 +6,8 @@
 // demand.
 import type { Analysis } from './analyze.js';
 import { stripAnsi } from './ansi.js';
-import type { Attachment, TestStep } from './details.js';
-import { describeFailure, parseCodeFrame, splitError, type CodeFrameLine, type FailureKind } from './error-text.js';
+import { isAbsoluteDir, type Attachment, type AttemptError, type TestStep } from './details.js';
+import { describeFailure, parseCodeFrame, primaryError, splitError, type CodeFrameLine, type ErrorParts, type FailureKind } from './error-text.js';
 import type { RuleId, RuleLevel, Verdict } from './evaluate.js';
 import { formatDuration } from './format.js';
 import { measureHealth } from './health.js';
@@ -15,6 +15,7 @@ import { analyzeHistory, type History, type TrendKind } from './history.js';
 import { byMatchKey, matchKeys } from './identity.js';
 import { compareTests, ciTimeMs, isExecuted, isFlakyInRun, isRetried, isSkippedWithoutReason, latencyMs } from './metrics.js';
 import type { Annotation, AttemptStatus, PlaywrightRun, ReportFormat, TestCase, TestStatus } from './report.js';
+import { failingAttempt } from './problems.js';
 import { describeRun } from './summary.js';
 import { formatUtcTime } from './time.js';
 
@@ -532,20 +533,21 @@ export interface TestDetails {
   readonly attempts: readonly AttemptView[];
 }
 
-interface StackPlace {
-  /** With `/` between folders. */
-  readonly path: string;
+/** A line of a file. */
+export interface FilePlace {
+  /** With `/` between folders: relative to the root directory, or absolute when the report says so. */
+  readonly file: string;
   readonly line: number;
 }
 
 /** The place in a stack line such as `at fn (/work/tests/a.spec.ts:3:5)`. */
-function stackPlace(text: string): StackPlace | null {
+function stackPlace(text: string): FilePlace | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith('at ')) return null;
   const open = trimmed.lastIndexOf('(');
   const place = open === -1 ? trimmed.slice(3) : trimmed.slice(open + 1).replace(/\)$/, '');
   const [, path, line] = /^(.*):(\d+):\d+$/.exec(place) ?? [];
-  return path === undefined || path === '' ? null : { path: path.replaceAll('\\', '/'), line: Number(line) };
+  return path === undefined || path === '' ? null : { file: path.replaceAll('\\', '/'), line: Number(line) };
 }
 
 /**
@@ -557,7 +559,7 @@ export function findRootDir(run: PlaywrightRun): string | null {
   for (const test of run.tests) {
     for (const error of test.attempts.flatMap((attempt) => attempt.errors)) {
       for (const line of stripAnsi(error.message).split('\n')) {
-        const path = stackPlace(line)?.path;
+        const path = stackPlace(line)?.file;
         if (path?.endsWith(`/${test.file}`) === true) return path.slice(0, -test.file.length - 1);
       }
     }
@@ -567,10 +569,30 @@ export function findRootDir(run: PlaywrightRun): string | null {
 
 /** Cuts the root directory and its parent out of a text, so a shared report names no local folder. */
 function pathShortener(rootDir: string | null): (text: string) => string {
-  if (rootDir === null) return (text) => text;
+  if (!isAbsoluteDir(rootDir)) return (text) => text;
   const parent = rootDir.slice(0, Math.max(0, rootDir.lastIndexOf('/')));
   const prefixes = [rootDir, ...(parent.split('/').length > 2 ? [parent] : [])].flatMap((dir) => [`${dir}/`, `${dir.replaceAll('/', '\\')}\\`]);
   return (text) => prefixes.reduce((result, prefix) => result.replaceAll(prefix, ''), text);
+}
+
+/** Hides whose machine it was: a stack also names files outside the project, such as `/Users/ana/shared/click.ts`. */
+function hideHome(line: string): string {
+  // The name of a home folder may hold a space.
+  return line.replace(/\/(?:Users|home)\/[^/:()]+(?=\/)/g, '~').replace(/\b[A-Za-z]:\\Users\\[^\\:()]+(?=\\)/g, '~');
+}
+
+/** The place that Playwright names, else the first stack line in the project; with a code frame, the one that the frame shows. */
+function errorPlace(error: AttemptError, parts: ErrorParts): FilePlace | null {
+  if (error.location !== null) return { file: error.location.file, line: error.location.line };
+  const marked = parts.frame.find((line) => line.marked)?.number ?? null;
+  const places = parts.stack.map(stackPlace).filter((place) => place !== null && !place.file.includes('/node_modules/'));
+  return places.find((place) => marked === null || place?.line === marked) ?? null;
+}
+
+/** Where a failed or flaky test failed, in the attempt that explains it; null when the report does not say. */
+export function failingPlace(test: TestCase): FilePlace | null {
+  const error = primaryError(failingAttempt(test)?.errors ?? []);
+  return error === undefined ? null : errorPlace(error, splitError(error));
 }
 
 function attachmentKind(attachment: Attachment): AttachmentKind {
@@ -591,7 +613,7 @@ export function buildTestDetails(test: TestCase, rootDir: string | null): TestDe
     failed: step.error !== null,
     skipped: step.skipped,
     count: step.count,
-    location: step.location === null ? null : `${shorten(step.location.file)}:${String(step.location.line)}`,
+    location: step.location === null ? null : `${hideHome(shorten(step.location.file))}:${String(step.location.line)}`,
     steps: step.steps.map((child) => stepView(child, attemptStart)),
   });
   return {
@@ -605,12 +627,7 @@ export function buildTestDetails(test: TestCase, rootDir: string | null): TestDe
       errors: attempt.errors.map((error): ErrorView => {
         const parts = splitError(error);
         const { kind, headline, locator, expected, received } = describeFailure([error], attempt.status);
-        const marked = parts.frame.find((line) => line.marked)?.number ?? null;
-        // The first stack line in the project; with a code frame, the one that the frame shows.
-        const places = parts.stack.map(stackPlace).filter((place) => place !== null && !place.path.includes('/node_modules/'));
-        const place = places.find((candidate) => marked === null || candidate?.line === marked) ?? null;
-        const file = error.location?.file ?? (place === null ? null : shorten(place.path));
-        const line = error.location?.line ?? marked ?? place?.line ?? null;
+        const place = errorPlace(error, parts);
         return {
           kind,
           headline: shorten(headline),
@@ -620,8 +637,8 @@ export function buildTestDetails(test: TestCase, rootDir: string | null): TestDe
           received,
           callLog: parts.callLog.map(shorten),
           frame: parts.frame.length > 0 ? parts.frame : parseCodeFrame(error.snippet ?? ''),
-          location: file === null || line === null ? null : `${shorten(file)}:${String(line)}`,
-          stack: parts.stack.map(shorten),
+          location: place === null ? null : `${hideHome(shorten(place.file))}:${String(place.line)}`,
+          stack: parts.stack.map((line) => hideHome(shorten(line))),
         };
       }),
       steps: (attempt.details?.steps ?? []).map((step) => stepView(step, attempt.startMs)),

@@ -77,6 +77,7 @@ export {
 export {
   buildReportModel,
   buildTestDetails,
+  failingPlace,
   findRootDir,
   shownStatus,
   type AttachmentKind,
@@ -87,6 +88,7 @@ export {
   type ChangesView,
   type CountsView,
   type ErrorView,
+  type FilePlace,
   type HealthView,
   type HistoryView,
   type ProblemView,

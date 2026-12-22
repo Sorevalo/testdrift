@@ -149,6 +149,8 @@ describe('relativeTo', () => {
     expect(relativeTo('C:\\work\\tests\\', 'C:\\work\\tests\\a.spec.ts')).toBe('a.spec.ts');
     expect(relativeTo('/work/tests', '/work/tests-old/a.spec.ts')).toBe('/work/tests-old/a.spec.ts');
     expect(relativeTo(null, '/x/a.spec.ts')).toBe('/x/a.spec.ts');
+    // A saved run: its paths are relative to the root already.
+    expect(relativeTo('..', '../pages/cart.ts')).toBe('../pages/cart.ts');
   });
 });
 

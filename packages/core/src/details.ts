@@ -97,10 +97,19 @@ function posix(path: string): string {
   return path.replaceAll('\\', '/');
 }
 
+/**
+ * Whether a root directory can be cut out of paths. A run that the TestDrift
+ * reporter saved names its root relative to the report; the paths in it are
+ * relative to the root already, and `../pages/cart.ts` has to stay that way.
+ */
+export function isAbsoluteDir(dir: string | null): dir is string {
+  return dir !== null && /^(?:[\\/]|[A-Za-z]:)/.test(dir);
+}
+
 /** A path relative to `rootDir`; unchanged when it lies outside or `rootDir` is unknown. */
 export function relativeTo(rootDir: string | null, file: string): string {
   const path = posix(file);
-  if (rootDir === null || rootDir === '') return path;
+  if (!isAbsoluteDir(rootDir)) return path;
   const root = posix(rootDir).replace(/\/+$/, '');
   return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
 }

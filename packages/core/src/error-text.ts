@@ -302,6 +302,26 @@ export function primaryError(errors: readonly AttemptError[]): AttemptError | un
   return errors.find((error) => !(TEST_TIMEOUT.test(stripAnsi(error.message)) && errors.length > 1)) ?? errors[0];
 }
 
+/** Failures whose headline quotes a system message and not values that the test compares. */
+const SYSTEM_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(['code', 'crash', 'network', 'other', 'timeout']);
+
+/**
+ * Leaves the end of a path below a home folder, as in
+ * `open '/Users/ana/shop/tests/data.json'`: a headline ends up in pull
+ * requests, where the name of the person's folder has no place.
+ */
+function shortenHomePaths(text: string): string {
+  const shorten = (path: string): string => {
+    // The first three parts are the home folder: `/Users/ana` or `C:\Users\ana`.
+    const inside = path.split(/[\\/]/).slice(3);
+    return `${inside.length > 2 ? '…' : '~'}/${inside.slice(-2).join('/')}`;
+  };
+  // In quotes a path goes on after a space, otherwise it ends there.
+  return text
+    .replace(/(['"`])((?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)[^'"`]+)\1/g, (_, quote: string, path: string) => `${quote}${shorten(path)}${quote}`)
+    .replace(/(?:\/(?:Users|home)\/|\b[A-Za-z]:\\Users\\)[^\s'"`:)]+/g, shorten);
+}
+
 /** Describes the errors of one attempt; `status` covers attempts that stopped without an error. */
 export function describeFailure(errors: readonly AttemptError[], status = 'failed'): FailureDescription {
   const error = primaryError(errors);
@@ -312,7 +332,7 @@ export function describeFailure(errors: readonly AttemptError[], status = 'faile
   const described = describeText(splitError(error));
   return {
     kind: described.kind,
-    headline: cutValue(described.headline, MAX_HEADLINE),
+    headline: cutValue(SYSTEM_KINDS.has(described.kind) ? shortenHomePaths(described.headline) : described.headline, MAX_HEADLINE),
     locator: described.locator,
     expected: described.expected,
     received: described.received,
