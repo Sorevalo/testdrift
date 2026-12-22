@@ -230,7 +230,7 @@ describe('HTML reports', () => {
     const json = await run(['check', '--report', '-', '--format', 'github'], { stdin: [syntheticReport(tests)] });
     expect(html.exitCode).toBe(1);
     expect(html.stdout).toBe(json.stdout);
-    expect(html.stdout).toContain('100%25 broken%0D%0A::error::forged');
+    expect(html.stdout).toContain('100%25 broken%0D%0A%3A%3Aerror%3A%3Aforged');
     for (const line of html.stdout.split('\n').filter((entry) => entry !== '')) {
       expect(line).toMatch(/^(?:::(?:error|warning) title=[^\r\n:,]*::[^\r\n]*|TestDrift verdict: .*)$/);
     }

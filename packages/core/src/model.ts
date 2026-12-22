@@ -532,13 +532,20 @@ export interface TestDetails {
   readonly attempts: readonly AttemptView[];
 }
 
-/** The path in a stack line such as `at fn (/work/tests/a.spec.ts:3:5)`. */
-function stackPath(line: string): string | null {
-  const trimmed = line.trim();
+interface StackPlace {
+  /** With `/` between folders. */
+  readonly path: string;
+  readonly line: number;
+}
+
+/** The place in a stack line such as `at fn (/work/tests/a.spec.ts:3:5)`. */
+function stackPlace(text: string): StackPlace | null {
+  const trimmed = text.trim();
   if (!trimmed.startsWith('at ')) return null;
   const open = trimmed.lastIndexOf('(');
   const place = open === -1 ? trimmed.slice(3) : trimmed.slice(open + 1).replace(/\)$/, '');
-  return /^(.*):\d+:\d+$/.exec(place)?.[1]?.replaceAll('\\', '/') ?? null;
+  const [, path, line] = /^(.*):(\d+):\d+$/.exec(place) ?? [];
+  return path === undefined || path === '' ? null : { path: path.replaceAll('\\', '/'), line: Number(line) };
 }
 
 /**
@@ -550,7 +557,7 @@ export function findRootDir(run: PlaywrightRun): string | null {
   for (const test of run.tests) {
     for (const error of test.attempts.flatMap((attempt) => attempt.errors)) {
       for (const line of stripAnsi(error.message).split('\n')) {
-        const path = stackPath(line);
+        const path = stackPlace(line)?.path;
         if (path?.endsWith(`/${test.file}`) === true) return path.slice(0, -test.file.length - 1);
       }
     }
@@ -599,10 +606,11 @@ export function buildTestDetails(test: TestCase, rootDir: string | null): TestDe
         const parts = splitError(error);
         const { kind, headline, locator, expected, received } = describeFailure([error], attempt.status);
         const marked = parts.frame.find((line) => line.marked)?.number ?? null;
-        // The first stack line in the project names the file of the code frame.
-        const place = parts.stack.map(stackPath).find((path) => path !== null && !path.includes('/node_modules/') && (marked === null || parts.stack.some((line) => line.includes(`${path}:${String(marked)}:`))));
-        const file = error.location?.file ?? (place === undefined || place === null ? null : shorten(place));
-        const line = error.location?.line ?? marked;
+        // The first stack line in the project; with a code frame, the one that the frame shows.
+        const places = parts.stack.map(stackPlace).filter((place) => place !== null && !place.path.includes('/node_modules/'));
+        const place = places.find((candidate) => marked === null || candidate?.line === marked) ?? null;
+        const file = error.location?.file ?? (place === null ? null : shorten(place.path));
+        const line = error.location?.line ?? marked ?? place?.line ?? null;
         return {
           kind,
           headline: shorten(headline),

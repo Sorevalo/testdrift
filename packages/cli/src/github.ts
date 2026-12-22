@@ -1,8 +1,11 @@
 // `--format github`: GitHub Actions workflow commands and the step summary
-// (AGENTS.md §6). Test titles and file names are untrusted, so every value
-// placed in a workflow command is encoded; otherwise a title with a line break
-// could start a command of its own.
-import type { Analysis, Evaluation, TriggeredRule } from '@sorevalo/testdrift-core';
+// (AGENTS.md §6). An annotation says why a test failed and points at the line,
+// so it appears next to the code of the pull request; tests that fail for the
+// same reason share one. Test titles, errors, and file names are untrusted, so
+// every value placed in a workflow command is encoded; otherwise a title with
+// a line break could start a command of its own.
+import path from 'node:path';
+import { buildTestDetails, findRootDir, formatDuration, latencyMs, rerunCommand, testLabel, type Analysis, type Evaluation, type Problem, type TestCase, type TriggeredRule } from '@sorevalo/testdrift-core';
 
 /** At most this many `::error::` and this many `::warning::` commands. */
 export const MAX_ANNOTATIONS_PER_LEVEL = 10;
@@ -10,6 +13,8 @@ export const MAX_ANNOTATIONS_PER_LEVEL = 10;
 export const MAX_STEP_SUMMARY_BYTES = 512 * 1024;
 /** Longest annotation message, in UTF-16 code units, before it is cut with "…". */
 export const MAX_ANNOTATION_MESSAGE_CHARS = 1000;
+/** GitHub cuts titles at 255 characters. */
+export const MAX_ANNOTATION_TITLE_CHARS = 200;
 
 type AnnotationLevel = 'error' | 'warning';
 
@@ -17,6 +22,13 @@ interface Annotation {
   readonly level: AnnotationLevel;
   readonly title: string;
   readonly message: string;
+  /** Relative to the root of the repository, with `/`. */
+  readonly place?: { readonly file: string; readonly line: number } | undefined;
+}
+
+export interface GithubOptions {
+  /** `$GITHUB_WORKSPACE`, or the working directory: annotations name files relative to it. */
+  readonly workspace: string;
 }
 
 /** Encodes a workflow command's message (`%`, CR, LF), like @actions/core. */
@@ -42,21 +54,82 @@ function plural(count: number, singular: string): string {
   return `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
 }
 
-function ruleAnnotations(rule: TriggeredRule): Annotation[] {
-  const level: AnnotationLevel = rule.level === 'FAIL' ? 'error' : 'warning';
-  const title = `TestDrift ${rule.id}`;
-  if (rule.tests.length === 0) return [{ level, title, message: rule.message }];
-  return rule.tests.map((test) => ({ level, title, message: `${test.label}: ${rule.message}` }));
+/** `file:line` below the workspace; undefined when the report does not say where the project is, or it is elsewhere. */
+function placeOf(file: string, line: number, rootDir: string | null, workspace: string): Annotation['place'] {
+  if (rootDir === null) return undefined;
+  const relative = path.relative(workspace, path.resolve(rootDir, file)).split(path.sep).join('/');
+  return relative === '' || relative.startsWith('../') || path.isAbsolute(relative) ? undefined : { file: relative, line };
 }
 
-/** How many annotations a rule stands for: one per offending test, listed or not, or one for the rule. */
-function annotationCount(rule: TriggeredRule): number {
-  return Math.max(1, rule.tests.length + rule.moreTests);
+/** The line that failed, else the line of the test. */
+function testPlace(test: TestCase, rootDir: string | null, workspace: string): Annotation['place'] {
+  const failing = buildTestDetails(test, rootDir).attempts.flatMap((attempt) => attempt.errors.flatMap((error) => error.location ?? []));
+  const [, file = test.file, line = String(test.line ?? 1)] = /^(.*):(\d+)$/.exec(failing.at(test.status === 'failed' ? -1 : 0) ?? '') ?? [];
+  return placeOf(file, Number(line), rootDir, workspace);
 }
 
-function formatCommand(annotation: Annotation): string {
-  const message = cutText(annotation.message, MAX_ANNOTATION_MESSAGE_CHARS);
-  return `::${annotation.level} title=${escapeProperty(annotation.title)}::${escapeData(message)}`;
+function problemAnnotation(problem: Problem, level: AnnotationLevel, rootDir: string | null, workspace: string): Annotation {
+  const tests = level === 'error' ? problem.failed : problem.flaky;
+  const [first, ...others] = tests;
+  if (first === undefined) return { level, title: problem.title, message: problem.title };
+  const lines = [
+    problem.title,
+    ...(others.length === 0 ? [] : [`The same in ${plural(others.length, 'more test')}: ${others.slice(0, 3).map(testLabel).join('; ')}${others.length > 3 ? '; …' : ''}`]),
+    ...(level === 'error' ? [`Run again: ${rerunCommand(tests.map((test) => ({ file: test.file, line: test.line, project: test.projectName })))}`] : []),
+  ];
+  return { level, title: `${level === 'error' ? 'Failed' : 'Flaky'}: ${testLabel(first)}`, message: lines.join('\n'), place: testPlace(first, rootDir, workspace) };
+}
+
+/** Rules about failed and flaky tests; their tests are annotated with the cause instead of the rule. */
+const PROBLEM_RULES: Readonly<Partial<Record<TriggeredRule['id'], 'failed' | 'flaky'>>> = {
+  'failOn.failedTests': 'failed',
+  'compare.failOn.newFailures': 'failed',
+  'warnOn.flakyTests': 'flaky',
+  'compare.warnOn.newFlaky': 'flaky',
+};
+
+/** How long a test that a P95 rule names took, and before that in the baseline. */
+function slowness(test: TestCase, analysis: Analysis): string {
+  const before = analysis.comparison?.slowerTests.find((change) => change.test.id === test.id)?.baselineMs;
+  return `${before === undefined ? '' : `${formatDuration(before)} → `}${formatDuration(latencyMs(test))}`;
+}
+
+/** One annotation per cause, per unexplained skip, per slow test, and per other rule about the run, in rule order. */
+function annotationsOf(analysis: Analysis, workspace: string): Annotation[] {
+  const { run } = analysis.current;
+  const rootDir = findRootDir(run);
+  const testById = new Map(run.tests.map((test) => [test.id, test]));
+  const at = (test: TestCase | undefined): Annotation['place'] => (test === undefined ? undefined : placeOf(test.file, test.line ?? 1, rootDir, workspace));
+  const annotations: Annotation[] = [];
+  const done = new Set<string>();
+  for (const rule of analysis.evaluation.rules) {
+    const level: AnnotationLevel = rule.level === 'FAIL' ? 'error' : 'warning';
+    const about = PROBLEM_RULES[rule.id];
+    if (about !== undefined) {
+      if (done.has(about)) continue;
+      done.add(about);
+      const causes = analysis.problems.filter((problem) => problem[about].length > 0).map((problem) => problemAnnotation(problem, level, rootDir, workspace));
+      // Without an attempt that failed there is no cause to name, only the rule.
+      annotations.push(...(causes.length > 0 ? causes : [{ level, title: `TestDrift ${rule.id}`, message: rule.message }]));
+    } else if (rule.id === 'failOn.skippedWithoutReason') {
+      for (const ref of rule.tests) {
+        annotations.push({ level, title: `Skipped without a reason: ${ref.label}`, message: "Say why, for example test.skip(true, 'SHOP-123: waits for the new checkout').", place: at(testById.get(ref.id)) });
+      }
+      // The rule names its first tests only; the rest still count.
+      for (let more = 0; more < rule.moreTests; more++) annotations.push({ level, title: 'Skipped without a reason', message: rule.message });
+    } else {
+      // A failed test is slow because it waited; its cause is annotated already.
+      const slow = rule.unit === 'ms' ? rule.tests.flatMap((ref) => testById.get(ref.id) ?? []).filter((test) => test.status !== 'failed') : [];
+      for (const test of slow) annotations.push({ level, title: `Slow: ${testLabel(test)}`, message: `Took ${slowness(test, analysis)}. ${rule.message}`, place: at(test) });
+      if (slow.length === 0) annotations.push({ level, title: `TestDrift ${rule.id}`, message: rule.message });
+    }
+  }
+  return annotations;
+}
+
+function formatCommand({ level, title, message, place }: Annotation): string {
+  const properties = [...(place === undefined ? [] : [`file=${escapeProperty(place.file)}`, `line=${String(place.line)}`]), `title=${escapeProperty(cutText(title, MAX_ANNOTATION_TITLE_CHARS))}`];
+  return `::${level} ${properties.join(',')}::${escapeData(cutText(message, MAX_ANNOTATION_MESSAGE_CHARS))}`;
 }
 
 function summaryLine(evaluation: Evaluation, shown: Record<AnnotationLevel, number>, total: Record<AnnotationLevel, number>): string {
@@ -80,15 +153,13 @@ function summaryLine(evaluation: Evaluation, shown: Record<AnnotationLevel, numb
  * `::error` lines (FAIL rules) and as many `::warning` lines (WARN rules), in
  * rule order, followed by one plain summary line.
  */
-export function renderGithub(analysis: Analysis): string {
-  const { evaluation } = analysis;
-  const annotations = evaluation.rules.flatMap(ruleAnnotations);
-  const total: Record<AnnotationLevel, number> = { error: 0, warning: 0 };
-  for (const rule of evaluation.rules) total[rule.level === 'FAIL' ? 'error' : 'warning'] += annotationCount(rule);
-  const errors = annotations.filter((annotation) => annotation.level === 'error').slice(0, MAX_ANNOTATIONS_PER_LEVEL);
-  const warnings = annotations.filter((annotation) => annotation.level === 'warning').slice(0, MAX_ANNOTATIONS_PER_LEVEL);
-  const lines = [...errors, ...warnings].map(formatCommand);
-  lines.push(summaryLine(evaluation, { error: errors.length, warning: warnings.length }, total));
+export function renderGithub(analysis: Analysis, { workspace }: GithubOptions): string {
+  const annotations = annotationsOf(analysis, workspace);
+  const ofLevel = (level: AnnotationLevel): Annotation[] => annotations.filter((annotation) => annotation.level === level);
+  const [errors, warnings] = [ofLevel('error'), ofLevel('warning')];
+  const [shownErrors, shownWarnings] = [errors.slice(0, MAX_ANNOTATIONS_PER_LEVEL), warnings.slice(0, MAX_ANNOTATIONS_PER_LEVEL)];
+  const lines = [...shownErrors, ...shownWarnings].map(formatCommand);
+  lines.push(summaryLine(analysis.evaluation, { error: shownErrors.length, warning: shownWarnings.length }, { error: errors.length, warning: warnings.length }));
   return `${lines.join('\n')}\n`;
 }
 

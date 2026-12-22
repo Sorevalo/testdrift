@@ -242,7 +242,7 @@ export default class TestDriftReporter {
       analysis,
       title: options.title ?? path.basename(path.resolve(baseDir)),
       history,
-      source: { kind: 'live' },
+      sourceOf: () => ({ kind: 'live' }),
       outDir,
       displayDir,
       embed: options.singleFile ?? false,

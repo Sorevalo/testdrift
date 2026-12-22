@@ -2,9 +2,9 @@
 // CliIo, so tests run the whole command in memory.
 import { appendFile, stat, writeFile } from 'node:fs/promises';
 import path, { resolve } from 'node:path';
-import { ParseError, detectReportFormat, renderJson, type Analysis, type Verdict } from '@sorevalo/testdrift-core';
+import { ParseError, renderJson, type Analysis, type Verdict } from '@sorevalo/testdrift-core';
 import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat, type ReportOptions } from './args.js';
-import { analyzeInputs } from './analyze.js';
+import { analyzeInputs, type ReportPart } from './analyze.js';
 import { SEARCHED_PLACES, findReport } from './find-report.js';
 import { capStepSummary, renderGithub } from './github.js';
 import { updateHistory } from './history.js';
@@ -58,14 +58,14 @@ function exitCodeFor(verdict: Verdict, strict: boolean): ExitCode {
   return EXIT_OK;
 }
 
-function render(format: OutputFormat, analysis: Analysis): string {
+function render(format: OutputFormat, analysis: Analysis, io: CliIo): string {
   switch (format) {
     case 'md':
       return analysis.markdown;
     case 'json':
       return renderJson(analysis);
     case 'github':
-      return renderGithub(analysis);
+      return renderGithub(analysis, { workspace: io.env.GITHUB_WORKSPACE || io.cwd });
   }
 }
 
@@ -84,17 +84,24 @@ function statusLine(analysis: Analysis, exitCode: ExitCode, options: CheckOption
   return `testdrift: ${paint(verdict, VERDICT_COLOR[verdict], color)}: ${detail} (exit code ${String(exitCode)}${strictNote})${written}.\n`;
 }
 
-/** The report the user named, or the first one in the default places. */
-async function reportPath(named: string | undefined, io: CliIo): Promise<string> {
-  if (named !== undefined) return named;
+/** The reports the user named, or the first one in the default places. */
+async function reportPaths(named: readonly string[], io: CliIo): Promise<readonly string[]> {
+  if (named.length > 0) return named;
   const found = await findReport(io.cwd);
   if (found === undefined) throw new UsageError(`no report given and none found in ${SEARCHED_PLACES}. Pass the path of a Playwright JSON report, an HTML report folder, or its index.html.`);
   await io.writeStderr(`testdrift: reading ${quote(found)}.\n`);
-  return found;
+  return [found];
+}
+
+/** A run that lacks a shard can look better than it is. */
+async function warnIfIncomplete(io: CliIo, analysis: Analysis): Promise<void> {
+  const { missingShards } = analysis.current.run.info;
+  if (missingShards.length === 0) return;
+  await io.writeStderr(`testdrift: ${paint('warning', 'yellow', colorEnabled(io))}: the run is not complete, no report covers ${missingShards.length === 1 ? 'shard' : 'shards'} ${missingShards.join(', ')}.\n`);
 }
 
 async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis): Promise<void> {
-  const output = render(options.format, analysis);
+  const output = render(options.format, analysis, io);
   if (options.out === undefined) {
     await io.writeStdout(output);
   } else {
@@ -118,40 +125,56 @@ async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis
 }
 
 async function runCheck(options: CheckOptions, io: CliIo): Promise<ExitCode> {
-  const report = await reportPath(options.report, io);
-  if (report === STDIN_PATH && io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
-  const { analysis } = await analyzeInputs({ cwd: io.cwd, report, baseline: options.baseline, policy: options.policy, details: false, stdin: io.stdin });
+  const reports = await reportPaths(options.reports, io);
+  if (reports.includes(STDIN_PATH) && io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
+  const { analysis } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: false, stdin: io.stdin });
   await writeOutputs(options, io, analysis);
+  await warnIfIncomplete(io, analysis);
   const exitCode = exitCodeFor(analysis.evaluation.verdict, options.strict);
   await io.writeStderr(statusLine(analysis, exitCode, options, colorEnabled(io)));
   return exitCode;
 }
 
 /** Where the attachments of a report may come from (report/files.ts). */
-async function attachmentSource(report: string, format: 'json' | 'html', cwd: string): Promise<AttachmentSource> {
+async function attachmentSource({ path: report, run }: ReportPart, cwd: string): Promise<AttachmentSource> {
   const absolute = resolve(cwd, report);
   const isDirectory = await stat(absolute).then(
     (entry) => entry.isDirectory(),
     () => false,
   );
   const reportDir = isDirectory ? absolute : path.dirname(absolute);
-  return format === 'html' ? { kind: 'html', reportDir } : { kind: 'json', reportDir, allowedDirs: [cwd] };
+  return run.format === 'html' ? { kind: 'html', reportDir } : { kind: 'json', reportDir, allowedDirs: [cwd] };
+}
+
+/** The source of every test's attachments: the report that the test came from. */
+async function attachmentSources(parts: readonly ReportPart[], analysis: Analysis, cwd: string): Promise<ReadonlyMap<string, AttachmentSource>> {
+  const sources = new Map<string, AttachmentSource>();
+  // The analyzed run holds the tests of every part, in order.
+  let at = 0;
+  for (const part of parts) {
+    const source = await attachmentSource(part, cwd);
+    for (const test of analysis.current.run.tests.slice(at, at + part.run.tests.length)) sources.set(test.id, source);
+    at += part.run.tests.length;
+  }
+  return sources;
 }
 
 async function runReport(options: ReportOptions, io: CliIo): Promise<ExitCode> {
-  const report = await reportPath(options.report, io);
-  const { analysis, reportText } = await analyzeInputs({ cwd: io.cwd, report, baseline: options.baseline, policy: options.policy, details: true, stdin: io.stdin });
+  const reports = await reportPaths(options.reports, io);
+  const { analysis, parts } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: true, stdin: io.stdin });
+  const sources = await attachmentSources(parts, analysis, io.cwd);
   const outDir = resolve(io.cwd, options.out);
   const written = await writeReport({
     analysis,
     title: options.title ?? path.basename(io.cwd),
-    history: options.history === undefined ? undefined : await updateHistory(resolve(io.cwd, options.history), options.history, analysis, path.basename(report)),
-    source: await attachmentSource(report, detectReportFormat(reportText), io.cwd),
+    history: options.history === undefined ? undefined : await updateHistory(resolve(io.cwd, options.history), options.history, analysis, path.basename(resolve(io.cwd, parts[0]?.path ?? ''))),
+    sourceOf: (testId) => sources.get(testId) ?? { kind: 'json', reportDir: io.cwd, allowedDirs: [] },
     outDir,
     displayDir: options.out,
     embed: options.singleFile,
     theme: options.theme,
   });
+  await warnIfIncomplete(io, analysis);
   const color = colorEnabled(io);
   await io.writeStdout(reportSummary(written, { path: path.join(options.out, 'index.html'), paint: (text, name) => paint(text, name, color && io.stdoutIsTTY === true) }));
   if (options.open) io.openFile?.(written.indexPath);

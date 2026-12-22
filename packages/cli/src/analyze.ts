@@ -1,8 +1,8 @@
 // Reads the inputs of a command and runs the shared pipeline.
 import { resolve } from 'node:path';
-import { DEFAULT_POLICY, MAX_POLICY_CHARS, analyzeReports, parsePolicy, type Analysis } from '@sorevalo/testdrift-core';
-import { STDIN_PATH } from './args.js';
-import { decodeUtf8, readCapped, readFileCapped, readReportCapped, type InputSource } from './input.js';
+import { DEFAULT_POLICY, MAX_POLICY_CHARS, analyzeRuns, groupReports, mergeRuns, parsePolicy, parseReport, type Analysis, type PlaywrightRun } from '@sorevalo/testdrift-core';
+import { STDIN_PATH, quote } from './args.js';
+import { InputError, decodeUtf8, readCapped, readFileCapped, readReportCapped, type InputSource } from './input.js';
 
 /**
  * A UTF-8 policy file with more bytes than this has more than
@@ -12,8 +12,8 @@ const MAX_POLICY_BYTES = MAX_POLICY_CHARS * 3;
 
 export interface AnalyzeInputsOptions {
   readonly cwd: string;
-  /** File, HTML report directory, or `-`. */
-  readonly report: string;
+  /** Files, HTML report directories, or `-`. */
+  readonly reports: readonly string[];
   readonly baseline: string | undefined;
   readonly policy: string | undefined;
   /** Read steps, attachments, and console output as well. */
@@ -21,9 +21,17 @@ export interface AnalyzeInputsOptions {
   readonly stdin: () => AsyncIterable<Uint8Array | string>;
 }
 
+/** One of the reports that a run was read from. */
+export interface ReportPart {
+  /** As the user wrote it. */
+  readonly path: string;
+  readonly run: PlaywrightRun;
+}
+
 export interface AnalyzedInputs {
   readonly analysis: Analysis;
-  readonly reportText: string;
+  /** In the order in which their tests follow each other in the analyzed run. */
+  readonly parts: readonly ReportPart[];
 }
 
 /** The text of a policy file; undefined when none is given. */
@@ -38,14 +46,33 @@ export async function readBaselineText(cwd: string, baseline: string | undefined
   return decodeUtf8(await readReportCapped(resolve(cwd, baseline), maxBytes, { subject: 'baseline report', displayPath: baseline, limitName: 'limits.maxReportBytes' }));
 }
 
+/** Several reports must be the parts of one run; runs that share tests are compared, not joined. */
+function inOneRun(parts: readonly ReportPart[]): readonly ReportPart[] {
+  const groups = groupReports(parts.map((part) => part.run)).map((runs) => runs.flatMap((run) => parts.find((part) => part.run === run) ?? []));
+  const [first = [], second] = groups;
+  if (second !== undefined) {
+    const names = groups.map((group) => group.map((part) => quote(part.path)).join(' and '));
+    throw new InputError(`These reports are ${String(groups.length)} different runs: ${names.join('; ')}. Pass the reports of one run, and another run with --baseline.`);
+  }
+  return first;
+}
+
 export async function analyzeInputs(options: AnalyzeInputsOptions): Promise<AnalyzedInputs> {
-  const { cwd, report } = options;
+  const { cwd, reports, details } = options;
   const policyText = await readPolicyText(cwd, options.policy);
   // The policy decides the report size limit, so it is parsed first.
-  const maxBytes = (policyText === undefined ? DEFAULT_POLICY : parsePolicy(policyText)).limits.maxReportBytes;
-  const source: InputSource = { subject: 'report', displayPath: report, limitName: 'limits.maxReportBytes' };
-  const bytes = report === STDIN_PATH ? await readCapped(options.stdin(), maxBytes, source) : await readReportCapped(resolve(cwd, report), maxBytes, source);
-  const reportText = decodeUtf8(bytes);
-  const baselineText = await readBaselineText(cwd, options.baseline, maxBytes);
-  return { analysis: analyzeReports({ reportText, baselineText, policyText, details: options.details }), reportText };
+  const policy = policyText === undefined ? DEFAULT_POLICY : parsePolicy(policyText);
+  const { maxReportBytes } = policy.limits;
+  const parts: ReportPart[] = [];
+  for (const report of reports) {
+    // With several reports, a message has to say which one it is about.
+    const subject = reports.length === 1 ? 'report' : `report ${quote(report)}`;
+    const source: InputSource = { subject: 'report', displayPath: report, limitName: 'limits.maxReportBytes' };
+    const bytes = report === STDIN_PATH ? await readCapped(options.stdin(), maxReportBytes, source) : await readReportCapped(resolve(cwd, report), maxReportBytes, source);
+    parts.push({ path: report, run: parseReport(decodeUtf8(bytes), { maxReportBytes, subject, details }) });
+  }
+  const baselineText = await readBaselineText(cwd, options.baseline, maxReportBytes);
+  const baseline = baselineText === undefined ? null : parseReport(baselineText, { maxReportBytes, subject: 'baseline report' });
+  const joined = parts.length === 1 ? parts : inOneRun(parts);
+  return { analysis: analyzeRuns(mergeRuns(joined.map((part) => part.run)), baseline, policy), parts: joined };
 }

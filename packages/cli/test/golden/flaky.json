@@ -67,6 +67,32 @@
       "moreTests": 0
     }
   ],
+  "problems": [
+    {
+      "id": "498312fb",
+      "kind": "assertion",
+      "title": "toBeVisible failed",
+      "failed": [
+        {
+          "id": "25ab1bfc84c57e3e3a45-2cb468c17dd6a17b884d|chromium",
+          "label": "checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]"
+        }
+      ],
+      "flaky": []
+    },
+    {
+      "id": "d240a003",
+      "kind": "assertion",
+      "title": "toHaveText failed",
+      "failed": [],
+      "flaky": [
+        {
+          "id": "1981448f0b79506fb670-ccd076c3348abf7cc204|chromium",
+          "label": "cart.spec.ts › cart › applies a discount code to the total [chromium]"
+        }
+      ]
+    }
+  ],
   "metrics": {
     "total": 25,
     "executed": 23,

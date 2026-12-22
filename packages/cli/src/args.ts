@@ -14,8 +14,12 @@ export const STDIN_PATH = '-';
 export const DEFAULT_REPORT_DIR = 'testdrift-report';
 
 export interface CheckOptions {
-  /** Report file or HTML report directory, {@link STDIN_PATH} for standard input, or undefined to look in the default places. */
-  readonly report: string | undefined;
+  /**
+   * Report files or HTML report directories, {@link STDIN_PATH} for standard
+   * input, or empty to look in the default places. Several are the parts of
+   * one run, such as its shards.
+   */
+  readonly reports: readonly string[];
   readonly baseline: string | undefined;
   readonly policy: string | undefined;
   readonly format: OutputFormat;
@@ -26,8 +30,8 @@ export interface CheckOptions {
 }
 
 export interface ReportOptions {
-  /** Report file or HTML report directory, or undefined to look in the default places. */
-  readonly report: string | undefined;
+  /** Report files or HTML report directories, as in {@link CheckOptions}, but no standard input. */
+  readonly reports: readonly string[];
   readonly baseline: string | undefined;
   readonly policy: string | undefined;
   /** History file to read, extend with this run, and write back. */
@@ -62,17 +66,20 @@ export function quote(value: string): string {
 interface ParsedOptions {
   readonly values: ReadonlyMap<string, string>;
   readonly flags: ReadonlySet<string>;
+  /** Arguments without a name, or the value of `--report`. */
+  readonly reports: readonly string[];
 }
 
-/** Reads `--name value`, `--name=value`, flags, and one path without a name, which stands for `--report`. */
+/** Reads `--name value`, `--name=value`, flags, and the paths of reports. */
 function parseOptions(args: readonly string[], valueNames: readonly string[], flagNames: readonly string[]): ParsedOptions {
   const values = new Map<string, string>();
   const flags = new Set<string>();
+  const paths: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? '';
     if (arg === STDIN_PATH || !arg.startsWith('-')) {
-      if (values.has('--report') || arg === '') throw new UsageError(`unexpected argument ${quote(arg)}.`);
-      values.set('--report', arg);
+      if (arg === '') throw new UsageError(`unexpected argument ${quote(arg)}.`);
+      paths.push(arg);
       continue;
     }
     const equals = arg.indexOf('=');
@@ -97,11 +104,16 @@ function parseOptions(args: readonly string[], valueNames: readonly string[], fl
     if (value === '') throw new UsageError(`${name} needs a non-empty value.`);
     values.set(name, value);
   }
-  return { values, flags };
+  const named = values.get('--report');
+  const [extra] = paths;
+  if (named !== undefined && extra !== undefined) throw new UsageError(`unexpected argument ${quote(extra)}: give the reports as paths or with --report, not both.`);
+  const reports = named === undefined ? paths : [named];
+  if (reports.length > 1 && reports.includes(STDIN_PATH)) throw new UsageError('"-" (standard input) cannot be combined with other reports.');
+  return { values, flags, reports };
 }
 
 function parseCheck(args: readonly string[]): Command {
-  const { values, flags } = parseOptions(args, ['--report', '--baseline', '--policy', '--format', '--out'], ['--strict']);
+  const { values, flags, reports } = parseOptions(args, ['--report', '--baseline', '--policy', '--format', '--out'], ['--strict']);
   for (const name of ['--baseline', '--policy']) {
     if (values.get(name) === STDIN_PATH) throw new UsageError(`${name} cannot read standard input; only --report accepts "-".`);
   }
@@ -111,7 +123,7 @@ function parseCheck(args: readonly string[]): Command {
   return {
     kind: 'check',
     options: {
-      report: values.get('--report'),
+      reports,
       baseline: values.get('--baseline'),
       policy: values.get('--policy'),
       format,
@@ -122,16 +134,16 @@ function parseCheck(args: readonly string[]): Command {
 }
 
 function parseReport(args: readonly string[]): Command {
-  const { values, flags } = parseOptions(args, ['--report', '--baseline', '--policy', '--history', '--out', '--title', '--theme'], ['--single-file', '--open']);
-  for (const name of ['--report', '--baseline', '--policy', '--history', '--out']) {
-    if (values.get(name) === STDIN_PATH) throw new UsageError(`${name} needs a path; testdrift report does not use standard input or output.`);
+  const { values, flags, reports } = parseOptions(args, ['--report', '--baseline', '--policy', '--history', '--out', '--title', '--theme'], ['--single-file', '--open']);
+  for (const [name, value] of [['--report', reports[0]], ...['--baseline', '--policy', '--history', '--out'].map((name) => [name, values.get(name)] as const)] as const) {
+    if (value === STDIN_PATH) throw new UsageError(`${name} needs a path; testdrift report does not use standard input or output.`);
   }
   const theme = values.get('--theme') ?? 'dark';
   if (theme !== 'dark' && theme !== 'light') throw new UsageError(`--theme must be dark or light, found ${quote(theme)}.`);
   return {
     kind: 'report',
     options: {
-      report: values.get('--report'),
+      reports,
       baseline: values.get('--baseline'),
       policy: values.get('--policy'),
       history: values.get('--history'),
@@ -161,14 +173,15 @@ export function parseArgs(args: readonly string[]): Command {
   throw new UsageError(first.startsWith('-') ? `unknown option ${quote(first)}.` : `unknown command ${quote(first)}.`);
 }
 
-export const HELP_TEXT = `Usage: testdrift report [<file|dir>] [options]
-       testdrift check [<file|dir|->] [options]
+export const HELP_TEXT = `Usage: testdrift report [<file|dir>...] [options]
+       testdrift check [<file|dir>...|-] [options]
        testdrift --version
        testdrift --help
 
 Reads a Playwright JSON or HTML report. The format is detected from the
 content. Without a path, testdrift looks in playwright-report/,
-test-results/, and the current folder.
+test-results/, and the current folder. Several paths are the parts of one
+run, for example its shards: testdrift report shard-1 shard-2 shard-3
 
 testdrift report   Writes an interactive HTML report: problems instead of a
                    list of failures, the code and page of each one, a

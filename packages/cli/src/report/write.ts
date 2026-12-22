@@ -12,7 +12,8 @@ export interface WriteReportOptions {
   readonly analysis: Analysis;
   readonly title: string;
   readonly history: History | undefined;
-  readonly source: AttachmentSource;
+  /** Where the attachments of a test may come from, by its identity. */
+  readonly sourceOf: (testId: string) => AttachmentSource;
   /** Absolute output folder. */
   readonly outDir: string;
   /** The folder as the user wrote it, for messages. */
@@ -54,7 +55,7 @@ export async function writeReport(options: WriteReportOptions): Promise<WrittenR
     return test === undefined ? [] : [buildTestDetails(test, rootDir)];
   });
   await prepareFolder(outDir, options.displayDir);
-  const placed = await new FilePlacer({ source: options.source, outDir, embed: options.embed }).place(details);
+  const placed = await new FilePlacer({ sourceOf: options.sourceOf, outDir, embed: options.embed }).place(details);
   const indexPath = path.join(outDir, 'index.html');
   await writeFile(indexPath, await renderPage({ model, details: placed.details, theme: options.theme }), 'utf8');
   return { model, indexPath, copied: placed.copied, missing: placed.missing, refused: placed.refused };

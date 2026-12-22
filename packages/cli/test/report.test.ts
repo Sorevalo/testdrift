@@ -251,3 +251,69 @@ describe('baseline and history', () => {
     expect(readFileSync(path.join(dir, 'history.json'), 'utf8')).toBe('{"version": 2}');
   });
 });
+
+describe('several reports of one run', () => {
+  function shardDir(tests: Parameters<typeof syntheticReport>[0], shards: readonly number[], total = 3): string {
+    const dir = tempDir();
+    for (const [index, shard] of shards.entries()) {
+      mkdirSync(path.join(dir, `shard-${String(shard)}`));
+      const test = tests[index];
+      writeFileSync(path.join(dir, `shard-${String(shard)}`, 'report.json'), syntheticReport(test === undefined ? [] : [test], { shard: { current: shard, total } }));
+    }
+    return dir;
+  }
+  const pathsOf = (...shards: number[]): string[] => shards.map((shard) => path.join(`shard-${String(shard)}`, 'report.json'));
+
+  it('are judged and shown together, without a blob report', async () => {
+    const dir = shardDir([{ title: 'a' }, { title: 'b', status: 'unexpected', error: 'Error: boom' }, { title: 'c' }], [1, 2, 3]);
+    const check = await run(['check', ...pathsOf(1, 2, 3)], dir);
+    expect(check).toMatchObject({ exitCode: 1, stderr: 'testdrift: FAIL: 1 FAIL rule and 0 WARN rules triggered (exit code 1).\n' });
+    expect(check.stdout).toContain('1 of 3 tests failed.');
+    const report = await run(['report', ...pathsOf(3, 1, 2)], dir);
+    expect(report).toMatchObject({ exitCode: 0, stderr: '' });
+    const { model } = readPage(path.join(dir, 'testdrift-report', 'index.html'));
+    expect(model.tests.map((test) => test.title)).toEqual(['a', 'b', 'c']);
+    expect(model.run).toMatchObject({ reports: 3, missingShards: [] });
+  });
+
+  it('warn about a shard that is missing', async () => {
+    const dir = shardDir([{ title: 'a' }, { title: 'b' }], [1, 3], 4);
+    const warning = 'testdrift: warning: the run is not complete, no report covers shards 2, 4.\n';
+    const check = await run(['check', ...pathsOf(1, 3)], dir);
+    expect(check).toMatchObject({ exitCode: 0, stderr: `${warning}testdrift: PASS: no policy rule triggered (exit code 0).\n` });
+    expect(check.stdout).toContain('**This run is not complete: shards 2, 4 have no report here.**');
+    expect((await run(['report', ...pathsOf(1, 3)], dir)).stderr).toBe(warning);
+  });
+
+  it('keep the screenshots of each report apart', async () => {
+    const dir = tempDir();
+    for (const [folder, title] of [['web', 'a'], ['api', 'b']] as const) {
+      mkdirSync(path.join(dir, folder, 'data'), { recursive: true });
+      writeFileSync(path.join(dir, folder, 'data', 'shot.png'), folder);
+      const attachments = [{ name: 'shot', contentType: 'image/png', path: 'data/shot.png' }];
+      const report = JSON.parse(reportWithAttachments(attachments).replaceAll('fails', title)) as { suites: { file: string; specs: { id: string; file: string }[] }[] };
+      writeFileSync(path.join(dir, folder, 'report.json'), JSON.stringify(report).replaceAll('id-0', `id-${title}`));
+    }
+    await run(['report', path.join('web', 'report.json'), path.join('api', 'report.json')], dir);
+    const { details, model } = readPage(path.join(dir, 'testdrift-report', 'index.html'));
+    const contents = details.map((test, index) => [model.tests[index]?.title, readFileSync(path.join(dir, 'testdrift-report', test.attempts[0]?.attachments[0]?.path ?? ''), 'utf8')]);
+    expect(contents).toEqual([['a', 'web'], ['b', 'api']]);
+  });
+
+  it('that share tests are different runs, and the message says what to do', async () => {
+    const dir = tempDir();
+    for (const name of ['old', 'new']) writeFileSync(path.join(dir, `${name}.json`), syntheticReport([{ title: 'a' }]));
+    expect(await run(['check', 'old.json', 'new.json'], dir)).toMatchObject({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'testdrift: error: These reports are 2 different runs: "old.json"; "new.json". Pass the reports of one run, and another run with --baseline.\n',
+    });
+  });
+
+  it('name the report that is damaged', async () => {
+    const dir = shardDir([{ title: 'a' }, { title: 'b' }], [1, 2], 2);
+    writeFileSync(path.join(dir, 'shard-2', 'report.json'), '{');
+    const file = path.join('shard-2', 'report.json');
+    expect((await run(['check', ...pathsOf(1, 2)], dir)).stderr).toContain(`The report ${JSON.stringify(file)} is not valid JSON`);
+  });
+});

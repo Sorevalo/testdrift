@@ -66,7 +66,7 @@ function extensionOf(file: string, contentType: string): string {
 }
 
 export class FilePlacer {
-  readonly #source: AttachmentSource;
+  readonly #sourceOf: (testId: string) => AttachmentSource;
   readonly #outDir: string;
   readonly #embed: boolean;
   readonly #placed = new Map<string, Promise<AttachmentView>>();
@@ -74,8 +74,8 @@ export class FilePlacer {
   #missing = 0;
   #refused = 0;
 
-  constructor(options: { readonly source: AttachmentSource; readonly outDir: string; readonly embed: boolean }) {
-    this.#source = options.source;
+  constructor(options: { readonly sourceOf: (testId: string) => AttachmentSource; readonly outDir: string; readonly embed: boolean }) {
+    this.#sourceOf = options.sourceOf;
     this.#outDir = options.outDir;
     this.#embed = options.embed;
   }
@@ -84,33 +84,34 @@ export class FilePlacer {
     const result: TestDetails[] = [];
     // One test at a time keeps memory and open files low; a report has few attachments per test.
     for (const test of details) {
+      const source = this.#sourceOf(test.id);
       const attempts = [];
-      for (const attempt of test.attempts) attempts.push({ ...attempt, attachments: await Promise.all(attempt.attachments.map((attachment) => this.#placeOne(attachment))) });
+      for (const attempt of test.attempts) attempts.push({ ...attempt, attachments: await Promise.all(attempt.attachments.map((attachment) => this.#placeOne(attachment, source))) });
       result.push({ ...test, attempts });
     }
     return { details: result, copied: this.#written.size, missing: this.#missing, refused: this.#refused };
   }
 
-  #placeOne(attachment: AttachmentView): Promise<AttachmentView> {
+  #placeOne(attachment: AttachmentView, source: AttachmentSource): Promise<AttachmentView> {
     if (attachment.path === null) return attachment.base64 === null ? Promise.resolve(attachment) : this.#store(attachment, Buffer.from(attachment.base64, 'base64'));
     // Retries and projects often attach the same file.
-    const key = `${attachment.path}\n${attachment.name}\n${attachment.contentType}`;
+    const key = `${source.kind === 'live' ? '' : source.reportDir}\n${attachment.path}\n${attachment.name}\n${attachment.contentType}`;
     const known = this.#placed.get(key);
     if (known !== undefined) return known;
-    const placed = this.#placeFile(attachment, attachment.path);
+    const placed = this.#placeFile(attachment, attachment.path, source);
     this.#placed.set(key, placed);
     return placed;
   }
 
-  async #placeFile(attachment: AttachmentView, from: string): Promise<AttachmentView> {
+  async #placeFile(attachment: AttachmentView, from: string, source: AttachmentSource): Promise<AttachmentView> {
     // Without a file only its name is kept: the path would name a folder of another machine.
     const gone = { ...attachment, path: null, base64: null };
     try {
-      const file = await locate(from, this.#source);
+      const file = await locate(from, source);
       const { size } = await stat(file);
       if (attachment.kind === 'text' && size <= MAX_INLINE_TEXT_BYTES) return { ...attachment, path: null, text: (await readFile(file)).toString('utf8') };
       if (this.#embed) return size <= MAX_EMBEDDED_BYTES ? await this.#store(attachment, await readFile(file)) : gone;
-      const named = this.#source.kind === 'html' ? HTML_DATA_PATH.exec(from)?.[1] : undefined;
+      const named = source.kind === 'html' ? HTML_DATA_PATH.exec(from)?.[1] : undefined;
       const name = named ?? `${createHash('sha1').update(await readFile(file)).digest('hex')}.${extensionOf(file, attachment.contentType)}`;
       if (!this.#written.has(name)) {
         this.#written.add(name);
