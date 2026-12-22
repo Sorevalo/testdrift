@@ -240,7 +240,8 @@ export function htmlPartsFromJsonReport(json: JsonRecord): HtmlReportParts {
           testId: spec.id,
           title: spec.title,
           projectName: test.projectName,
-          location: { file, line: 1, column: 1 },
+          // A JSON report without a line still needs a place in the HTML report; 0 reads as unknown.
+          location: { file, line: typeof spec.line === 'number' ? spec.line : 0, column: 1 },
           duration: results.at(-1)?.duration ?? 0,
           annotations: test.annotations ?? [],
           tags: (spec.tags as string[]).map((tag) => `@${tag}`),

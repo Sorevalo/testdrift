@@ -1,6 +1,9 @@
+import { stripAnsi } from './ansi.js';
+import { readDetails, readErrors, readTime, type AttemptDetails, type AttemptError } from './details.js';
 import { ParseError } from './errors.js';
 import { describeJsonType, getOwn, isJsonObject, parseJsonText, pathIndex, pathKey, type JsonObject } from './json.js';
 import { DEFAULT_POLICY } from './policy.js';
+import { parseIsoTime } from './time.js';
 
 /** Normalized test status (AGENTS.md §7.2). */
 export type TestStatus = 'passed' | 'failed' | 'flaky' | 'skipped';
@@ -24,6 +27,12 @@ export interface Attempt {
   readonly annotations: readonly Annotation[];
   /** First line of the error message, without ANSI colour codes; null when the attempt has no error. */
   readonly errorMessage: string | null;
+  /** Start in milliseconds since the epoch; null when the report does not record it. */
+  readonly startMs: number | null;
+  /** Every error in full, for grouping failures and for the report viewer. */
+  readonly errors: readonly AttemptError[];
+  /** Steps, attachments, and console output; null unless {@link ParseReportOptions.details} asked for them. */
+  readonly details: AttemptDetails | null;
 }
 
 /** One test in one project. Identity: `spec.id` + `projectName`. */
@@ -34,6 +43,8 @@ export interface TestCase {
   readonly projectName: string;
   /** Spec file with `\` normalized to `/`. */
   readonly file: string;
+  /** One-based line of the test in its file; null when the report does not record it. */
+  readonly line: number | null;
   /** Spec title. */
   readonly title: string;
   /** Titles of the enclosing `describe` blocks followed by the spec title. */
@@ -55,6 +66,28 @@ export interface RunStats {
   readonly flaky: number;
 }
 
+/** What is known about the run itself. Commit and pull request data are read only with details. */
+export interface RunInfo {
+  /** Version of Playwright that wrote the report; null for HTML reports, which do not record it. */
+  readonly playwrightVersion: string | null;
+  /** Absolute root directory of a JSON report. For resolving paths only; never written to any output. */
+  readonly rootDir: string | null;
+  readonly startMs: number | null;
+  /** Workers the run used at the same time, when recorded. */
+  readonly workers: number | null;
+  readonly branch: string | null;
+  readonly commit: string | null;
+  readonly commitSubject: string | null;
+  readonly pullRequestTitle: string | null;
+  /** `https:` links only. */
+  readonly pullRequestUrl: string | null;
+  readonly buildUrl: string | null;
+  /** How many reports the run was read from; more than one after mergeRuns(). */
+  readonly reports: number;
+  /** Shards that a merged run has no report for. */
+  readonly missingShards: readonly number[];
+}
+
 export interface Shard {
   readonly current: number;
   readonly total: number;
@@ -71,6 +104,7 @@ export interface PlaywrightRun {
   readonly shard: Shard | null;
   /** The input format. HTML reports do not record parallel slots, so worker metrics are null for them. */
   readonly format: ReportFormat;
+  readonly info: RunInfo;
 }
 
 export interface ParseReportOptions {
@@ -78,6 +112,11 @@ export interface ParseReportOptions {
   readonly maxReportBytes?: number;
   /** What the text is, for error messages (default: "report"). */
   readonly subject?: string;
+  /**
+   * Also read steps, attachments, console output, and commit data (default:
+   * false). The report viewer needs them; a verdict never does.
+   */
+  readonly details?: boolean;
 }
 
 /** Deepest `describe` nesting accepted; real suites stay far below it. */
@@ -102,8 +141,6 @@ export function unknownStatus(kind: 'test' | 'result', value: string, known: Ite
   const knownList = [...known].map((status) => JSON.stringify(status)).join(', ');
   return `unknown ${kind} status ${JSON.stringify(value)} (known: ${knownList}); if a newer Playwright version writes it, upgrade TestDrift`;
 }
-// eslint-disable-next-line no-control-regex -- ANSI escape sequences start with ESC.
-const ANSI_SEQUENCE = /\u001b\[[0-9;]*[A-Za-z]/g;
 
 /**
  * Typed reads from parsed JSON with exact paths in errors. Internal to core:
@@ -181,12 +218,17 @@ export class ShapeReader {
 
 /** First line of an error message without ANSI colour codes, trimmed and cut at 1 000 characters. */
 export function firstLine(message: string): string {
-  const line = message.replace(ANSI_SEQUENCE, '').split('\n', 1)[0] ?? '';
+  const line = stripAnsi(message).split('\n', 1)[0] ?? '';
   const trimmed = line.trim();
   return trimmed.length > MAX_ERROR_MESSAGE_CHARS ? `${trimmed.slice(0, MAX_ERROR_MESSAGE_CHARS)}…` : trimmed;
 }
 
-function readAttempt(reader: ShapeReader, value: unknown, path: string): Attempt {
+interface ReadContext {
+  readonly rootDir: string | null;
+  readonly details: boolean;
+}
+
+function readAttempt(reader: ShapeReader, value: unknown, path: string, context: ReadContext): Attempt {
   const result = reader.object(value, path);
   const status = reader.string(result, 'status', path);
   if (!ATTEMPT_STATUSES.has(status)) {
@@ -204,7 +246,65 @@ function readAttempt(reader: ShapeReader, value: unknown, path: string): Attempt
     const message = reader.optionalString(reader.object(error, errorPath), 'message', errorPath);
     errorMessage = message === undefined ? '' : firstLine(message);
   }
-  return { status: status as AttemptStatus, durationMs, retry, workerIndex, parallelIndex, annotations, errorMessage };
+  return {
+    status: status as AttemptStatus,
+    durationMs,
+    retry,
+    workerIndex,
+    parallelIndex,
+    annotations,
+    errorMessage,
+    startMs: readTime(result, 'startTime'),
+    errors: readErrors(result, context.rootDir),
+    details: context.details ? readDetails(result, context.rootDir, true) : null,
+  };
+}
+
+/** A one-based line number; null when it is missing or not a positive whole number. */
+export function readLine(object: JsonObject, key: string): number | null {
+  const value = getOwn(object, key);
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function textOf(value: unknown, key: string): string | null {
+  if (!isJsonObject(value)) return null;
+  const text = getOwn(value, key);
+  return typeof text === 'string' && text.trim() !== '' ? stripAnsi(text).trim().slice(0, 300) : null;
+}
+
+/** An `https:` link, so a report cannot plant another scheme. */
+function linkOf(value: unknown, key: string): string | null {
+  const text = textOf(value, key);
+  return text !== null && /^https:\/\/[^\s"'<>]+$/.test(text) ? text : null;
+}
+
+/**
+ * Run facts from Playwright's `metadata`: workers always, and with details an
+ * allow-list of commit and pull request fields. Author names, e-mail
+ * addresses, and diffs are never read.
+ */
+export function readRunInfo(
+  metadata: unknown,
+  base: { readonly playwrightVersion: string | null; readonly rootDir: string | null; readonly startMs: number | null; readonly workers: number | null },
+  details: boolean,
+): RunInfo {
+  const actual = isJsonObject(metadata) ? getOwn(metadata, 'actualWorkers') : undefined;
+  const git = details && isJsonObject(metadata) ? getOwn(metadata, 'gitCommit') : undefined;
+  const ci = details && isJsonObject(metadata) ? getOwn(metadata, 'ci') : undefined;
+  return {
+    ...base,
+    // Zero is what a cleaned report has in place of a start time.
+    startMs: base.startMs !== null && base.startMs > 0 ? base.startMs : null,
+    workers: typeof actual === 'number' && Number.isInteger(actual) && actual > 0 ? actual : base.workers,
+    branch: textOf(ci, 'branch') ?? textOf(git, 'branch'),
+    commit: (textOf(git, 'hash') ?? textOf(ci, 'commitHash') ?? textOf(git, 'shortHash'))?.slice(0, 7) ?? null,
+    commitSubject: textOf(git, 'subject'),
+    pullRequestTitle: textOf(ci, 'prTitle'),
+    pullRequestUrl: linkOf(ci, 'prHref'),
+    buildUrl: linkOf(ci, 'buildHref'),
+    reports: 1,
+    missingShards: [],
+  };
 }
 
 /** Status from the last attempt, for reports without `test.status` (AGENTS.md §7.2). */
@@ -222,7 +322,7 @@ interface PendingSuite {
   readonly depth: number;
 }
 
-interface SpecContext {
+interface SpecContext extends ReadContext {
   readonly reader: ShapeReader;
   readonly identities: Map<string, number>;
   readonly tests: TestCase[];
@@ -235,6 +335,7 @@ function readSpec(context: SpecContext, value: unknown, path: string, titles: re
   if (specId === '') throw reader.fail(pathKey(path, 'id'), 'expected a non-empty string');
   const file = reader.string(spec, 'file', path).replaceAll('\\', '/');
   const title = reader.string(spec, 'title', path);
+  const line = readLine(spec, 'line');
   const tagsPath = pathKey(path, 'tags');
   const tags = reader.array(reader.requiredKey(spec, 'tags', path), tagsPath).map((tag, index) => {
     if (typeof tag !== 'string') throw reader.fail(pathIndex(tagsPath, index), `expected a string, found ${describeJsonType(tag)}`);
@@ -249,7 +350,7 @@ function readSpec(context: SpecContext, value: unknown, path: string, titles: re
     const resultsPath = pathKey(testPath, 'results');
     const attempts = reader
       .array(reader.requiredKey(test, 'results', testPath), resultsPath)
-      .map((result, resultIndex) => readAttempt(reader, result, pathIndex(resultsPath, resultIndex)));
+      .map((result, resultIndex) => readAttempt(reader, result, pathIndex(resultsPath, resultIndex), context));
     const rawStatus = reader.optionalString(test, 'status', testPath);
     let status: TestStatus;
     if (rawStatus === undefined) {
@@ -267,6 +368,7 @@ function readSpec(context: SpecContext, value: unknown, path: string, titles: re
       specId,
       projectName,
       file,
+      line,
       title,
       titlePath: [...titles, title],
       tags,
@@ -308,12 +410,27 @@ function readStats(reader: ShapeReader, root: JsonObject): RunStats {
  * ignored; a missing required field or a wrong type is a {@link ParseError}
  * with the exact JSON path.
  */
-export function readPlaywrightReport(value: unknown, subject = 'report'): PlaywrightRun {
+export function readPlaywrightReport(value: unknown, subject = 'report', details = false): PlaywrightRun {
   const reader = new ShapeReader(subject);
   const root = reader.object(value, '$');
   const shard = readShard(reader, root);
   const stats = readStats(reader, root);
-  const context: SpecContext = { reader, identities: new Map(), tests: [] };
+  const configValue = getOwn(root, 'config');
+  const config: JsonObject = isJsonObject(configValue) ? configValue : {};
+  const rootDirValue = getOwn(config, 'rootDir');
+  const rootDir = typeof rootDirValue === 'string' && rootDirValue !== '' ? rootDirValue : null;
+  const version = getOwn(config, 'version');
+  const info = readRunInfo(
+    getOwn(config, 'metadata'),
+    {
+      playwrightVersion: typeof version === 'string' && /^[\w.+-]{1,40}$/.test(version) ? version : null,
+      rootDir,
+      startMs: stats.startTime === null ? null : parseIsoTime(stats.startTime),
+      workers: readLine(config, 'workers'),
+    },
+    details,
+  );
+  const context: SpecContext = { reader, identities: new Map(), tests: [], rootDir, details };
 
   const rootSuites = reader.array(reader.requiredKey(root, 'suites', '$'), '$.suites');
   const pending: PendingSuite[] = [];
@@ -341,7 +458,7 @@ export function readPlaywrightReport(value: unknown, subject = 'report'): Playwr
       }
     }
   }
-  return { tests: context.tests, stats, shard, format: 'json' };
+  return { tests: context.tests, stats, shard, format: 'json', info };
 }
 
 /**
@@ -356,5 +473,5 @@ export function parsePlaywrightReport(text: string, options: ParseReportOptions 
   if (text.length > limit) {
     throw new ParseError(`The ${subject} is larger than the limit of ${String(limit)} bytes.`, { kind: 'size', path: '$' });
   }
-  return readPlaywrightReport(parseJsonText(text, subject), subject);
+  return readPlaywrightReport(parseJsonText(text, subject), subject, options.details ?? false);
 }

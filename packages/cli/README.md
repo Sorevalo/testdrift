@@ -1,54 +1,128 @@
 # testdrift
 
-Command-line interface of [TestDrift](https://github.com/Sorevalo/testdrift): evaluates a Playwright JSON report (`--reporter=json`) or HTML report (`playwright-report/`), optionally against a baseline report, under a versioned policy, and prints an explainable `PASS` / `WARN` / `FAIL` verdict as Markdown, JSON, or GitHub Actions annotations with a step summary.
+**The Playwright report that shows what to fix, and a verdict for CI.** Part of [TestDrift](https://github.com/Sorevalo/testdrift).
 
-> **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`.
+![The overview of a TestDrift report](https://raw.githubusercontent.com/Sorevalo/testdrift/main/docs/images/report-overview.png)
 
-## Requirements
+- **`testdrift/reporter`** writes an interactive report at the end of every Playwright run, in place of the default HTML report.
+- **`testdrift report`** writes the same report from a Playwright report that is there already.
+- **`testdrift check`** judges a run by a policy, prints Markdown, JSON, or GitHub annotations, and sets the exit code.
 
-Node.js `^22.13.0 || >=24`. The only dependency is [`@sorevalo/testdrift-core`](https://github.com/Sorevalo/testdrift/tree/main/packages/core). The CLI makes no network requests and never runs ESLint.
+> **Status:** `0.x`. The options, the JSON output, and the policy schema may still change before `1.0.0`. The report and the reporter come with `0.4.0`.
 
-## Usage
+Node.js `^22.13.0 || >=24`. The only dependency is [`@sorevalo/testdrift-core`](https://www.npmjs.com/package/@sorevalo/testdrift-core). Nothing here makes a network request.
+
+## The report
 
 ```bash
-npm i -D testdrift
-PLAYWRIGHT_JSON_OUTPUT_NAME=report.json npx playwright test --reporter=json
-npx testdrift check --report report.json
+npm install --save-dev testdrift
 ```
 
-`PLAYWRIGHT_JSON_OUTPUT_NAME` makes Playwright's JSON reporter write to a file; a `json` reporter with `outputFile` in `playwright.config` works as well.
+```ts
+// playwright.config.ts
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  reporter: [['testdrift/reporter', { title: 'Shop e2e', history: '.testdrift/history.json' }]],
+});
+```
+
+Or from a report that exists, without changing any configuration:
+
+```bash
+npx testdrift report --open
+```
+
+Both write `testdrift-report/index.html`. Screenshots, videos, and traces are copied to `testdrift-report/data/`. Add `testdrift-report/` to `.gitignore`. The page opens from disk; its Content-Security-Policy forbids every connection.
+
+**What is in it**
+
+| View | What it answers |
+|---|---|
+| Overview | The verdict and why; failures grouped into problems, biggest first; where the time went |
+| Tests | Search and filters (`status:failed`, `project:`, `file:`, `@tag`, `is:retried`, `-` excludes); each test with its error, code, screenshots, videos, steps, console output, and every attempt |
+| Timeline | Which test ran when, on which worker, and how long the end waited for one of them |
+| Changes | With a baseline: new failures, fixed tests, new flaky tests, slower and faster ones |
+| History | With a history file: runs over time, and the tests that go back and forth |
+
+A test copies as a re-run command, a bug report in Markdown, or a prompt for an AI assistant with the error, the code, the steps, and the page snapshot that Playwright saved. Press `?` in the report for keyboard shortcuts.
+
+### Reporter options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `outputFolder` | `testdrift-report` | Folder of the report, relative to the config file |
+| `title` | folder of the config | Title of the report |
+| `baseline` | none | Report of another run, to show what changed |
+| `history` | none | File that remembers earlier runs; this run is added |
+| `policy` | defaults | Policy file, see [below](#policy) |
+| `singleFile` | `false` | Screenshots inside the page, without a `data` folder. Videos and traces are left out |
+| `open` | `'never'` | `'on-failure'` or `'always'` opens the report in the browser; never on CI |
+| `theme` | `'dark'` | or `'light'` |
+| `failOnVerdict` | `false` | Fail the run when the verdict is `FAIL`, for example because of a skip without a reason |
+
+It can stand next to other reporters, and works with `npx playwright merge-reports --reporter=testdrift/reporter ./blob-report`. The folder also holds `report.json`, a small copy of the run, so an earlier `testdrift-report/` can be the `baseline` of the next one.
+
+That copy names every field it holds. On CI Playwright also gives a reporter the author's name and e-mail address and the diff of the pull request; none of it is written, and neither are console output or folders of your machine.
+
+### `testdrift report`
 
 ```text
-testdrift check --report <file|dir|-> [--baseline <file|dir>] [--policy <file>]
+testdrift report [<file|dir>...] [--baseline <file|dir>] [--history <file>]
+                 [--policy <file>] [--out <dir>] [--title <text>]
+                 [--theme dark|light] [--single-file] [--open]
+```
+
+Without a path it looks in `playwright-report/`, `test-results/`, and the current folder. It exits with `0` when the report is written, whatever the tests did, and with `2` for an error. It replaces an earlier TestDrift report in the output folder and refuses to touch a report of another tool.
+
+An untrusted report cannot make it copy other files of your machine: attachments of an HTML report come from its `data/` folder only, those of a JSON report from the current folder or the folder of the report.
+
+### Shards
+
+Several paths are the parts of one run. They need no blob reports and no merge step; any mix of JSON and HTML reports will do, as long as no test is in two of them:
+
+```bash
+npx testdrift report shard-1 shard-2 shard-3
+npx testdrift check shard-1 shard-2 shard-3
+```
+
+When JSON reports say which shard they are, a missing one is named in the report, in the summary, and on standard error, because an incomplete run can look better than it is.
+
+### History
+
+![Nine runs over time, and the tests that fail in some of them](https://raw.githubusercontent.com/Sorevalo/testdrift/main/docs/images/report-history.png)
+
+The history file is small JSON: one letter and one duration per test and run, at most 50 runs. Keep it wherever the next run can read it, for example in a CI cache:
+
+```yaml
+- uses: actions/cache@v6
+  with:
+    path: .testdrift
+    key: testdrift-${{ github.ref_name }}-${{ github.run_id }}
+    restore-keys: testdrift-${{ github.ref_name }}-
+```
+
+## The verdict
+
+```bash
+npx testdrift check --baseline main-report --format github
+```
+
+```text
+testdrift check [<file|dir>...|-] [--baseline <file|dir>] [--policy <file>]
                 [--format md|json|github] [--out <file>] [--strict]
-testdrift --version
-testdrift --help
 ```
 
 | Option | Meaning |
 |---|---|
-| `--report <file\|dir\|->` | Playwright report to judge: a JSON report, an HTML report's `index.html`, or an HTML report directory; `-` reads standard input |
-| `--baseline <file\|dir>` | Baseline report (for example from the main branch), in either format; enables the compare rules |
+| `<file\|dir>`, `--report <file\|dir\|->` | Playwright report to judge: a JSON report, an HTML report's `index.html`, or its folder; `-` reads standard input. Without one, the default places are searched |
+| `--baseline <file\|dir>` | Report of another run, for example of the main branch, in either format; enables the compare rules |
 | `--policy <file>` | Policy file (`version: 1`); omitted values use the built-in defaults |
 | `--format md\|json\|github` | Output format; default `md` |
-| `--out <file>` | Write the report to a file instead of standard output |
+| `--out <file>` | Write the verdict to a file instead of standard output |
 | `--strict` | Exit with `1` on `WARN` as well |
 
-### Playwright HTML reports (since `0.3.0`)
-
-Already have a `playwright-report/` folder from Playwright's default HTML reporter? Pass the folder or its `index.html`:
-
-```bash
-npx testdrift check --report playwright-report
-```
-
-- **Detection:** the format is detected from the content, not from the file name, for `--report`, `--baseline`, and standard input alike. A report and its baseline may use different formats.
-- **Directories:** a directory given to `--report` or `--baseline` is read through its `index.html`, and messages name that path, for example `The report file "playwright-report/index.html" is … bytes, above limits.maxReportBytes (… bytes).` A directory without `index.html` is an error (exit code `2`): `Cannot read the report directory "playwright-report": it has no index.html. Pass a Playwright HTML report directory or the JSON report file itself.` `--policy` always needs a file.
-- **Tested with Playwright `1.65.1`.** A report in another HTML layout is rejected with exit code `2` and asks for the JSON reporter instead.
-- **Worker metrics:** the HTML report does not record `parallelIndex`, so worker load and worker restarts are not available. The Markdown shows "n/a (not recorded in HTML reports)", and `--format json` writes `null` for `metrics.workerLoad` and `metrics.workerRestarts` (and the same fields of `baselineMetrics` for an HTML baseline). Every other metric, rule, and test list is the same as for the JSON report of the same run; the rare differences are listed in [`docs/METRICS.md`](https://github.com/Sorevalo/testdrift/blob/main/docs/METRICS.md).
-- **`onlyFailures`:** an HTML report written with `onlyFailures` (or `PLAYWRIGHT_HTML_ONLY_FAILURES`) lists only failing and flaky tests, so every count describes that subset; TestDrift cannot detect this. The same holds for a JSON report written with `PLAYWRIGHT_JSON_ONLY_FAILURES`.
-
-The report goes to standard output (or `--out`); diagnostics, the one-line verdict status, and errors go to standard error. The status line is coloured on a terminal unless `NO_COLOR` is set.
+The verdict goes to standard output (or `--out`); diagnostics, the one-line status, and errors go to standard error. The status line is coloured on a terminal unless `NO_COLOR` is set.
 
 ### Exit codes
 
@@ -60,15 +134,38 @@ The report goes to standard output (or `--out`); diagnostics, the one-line verdi
 
 ### Formats
 
-- **`md`:** the PR summary: verdict, metrics table, triggered rules with up to 20 offending tests each, the comparison with the baseline, and slow outliers. Test titles are escaped, so a title cannot inject Markdown, HTML, links, or `@mentions`.
-- **`json`:** a machine-readable object with `formatVersion` (`1`), `verdict`, `rules`, `metrics`, `baselineMetrics`, `comparison`, and the effective `policy` (defaults filled in). `metrics.workerLoad` and `metrics.workerRestarts` are `null` when the report is an HTML report.
-- **`github`:** one `::error` annotation per offending test of a `FAIL` rule and one `::warning` per offending test of a `WARN` rule, at most 10 of each, followed by one summary line. Every value is encoded for workflow commands, so a test title cannot start a command of its own. When `GITHUB_STEP_SUMMARY` is set, the Markdown summary is appended to it.
+- **`md`:** the summary for a pull request: what happened in one sentence, the problems with their causes and tests (up to 20 problems, 5 tests each), a command that runs the failed tests again, skips without a reason, slow tests, the policy findings, the comparison, and the numbers. Titles and errors are escaped, so they cannot inject Markdown, HTML, links, or `@mentions`.
+- **`json`:** a machine-readable object with `formatVersion` (`1`), `verdict`, `rules`, `problems` (since `0.4.0`), `metrics`, `baselineMetrics`, `comparison`, and the effective `policy` (defaults filled in). `metrics.workerLoad` and `metrics.workerRestarts` are `null` for an HTML report.
+- **`github`:** annotations at the failing line of the pull request, one per cause: `::error` for `FAIL` rules and `::warning` for `WARN` rules, at most 10 of each, then one summary line. Every value is encoded for workflow commands, so a test title cannot start a command of its own. When `GITHUB_STEP_SUMMARY` is set, the Markdown summary is appended to it.
+
+### GitHub Actions
+
+```yaml
+- name: Run Playwright
+  run: npx playwright test
+
+- name: TestDrift
+  if: ${{ !cancelled() }}
+  run: npx testdrift check --format github
+```
+
+Playwright exits with a non-zero code when a test fails, so the next step needs `if: ${{ !cancelled() }}` (or `always()`) to run. With the TestDrift reporter in the configuration, let the check read the run that it saved: `npx testdrift check testdrift-report --format github`.
+
+## Report formats
+
+The format is detected from the content, not from the file name, for every input alike. A report and its baseline may use different formats: tests are paired by file, titles, and project.
+
+- **HTML report** (`playwright-report/`, Playwright's default). A folder is read through its `index.html`. Tested with Playwright `1.65.1`; the containers of older versions (`1.54` and before, `1.55` to `1.58`) are read as Playwright's source wrote them. The HTML report does not record `parallelIndex`, so worker load and worker restarts are not available: the Markdown shows "n/a (not recorded in HTML reports)" and JSON has `null`.
+- **JSON report** (`--reporter=json`, written to a file with `PLAYWRIGHT_JSON_OUTPUT_NAME`). It holds no steps of Playwright's own actions, so the HTML report gives the richer page.
+- **`onlyFailures`:** a report written with this option lists only failing and flaky tests, so every count describes that subset; TestDrift cannot detect it.
+
+The rare differences between the two formats are listed in [`docs/METRICS.md`](https://github.com/Sorevalo/testdrift/blob/main/docs/METRICS.md).
 
 ### Size limits
 
-Before reading a report or baseline file, the CLI compares its size with `limits.maxReportBytes` of the policy (default 100,000,000 bytes) and rejects larger files with exit code `2`. Standard input is counted while it is read. For an HTML report the limit applies to `index.html` and also bounds the unpacked size of its data.
+Before reading a report, the CLI compares its size with `limits.maxReportBytes` of the policy (default 100,000,000 bytes) and rejects larger files with exit code `2`. Standard input is counted while it is read. For an HTML report the limit applies to `index.html` and also bounds the unpacked size of its data.
 
-Every real HTML report contains Playwright's viewer, about 517 KB of inlined JavaScript and CSS, so even the `index.html` of an empty run is about 517 KB. A policy with `limits.maxReportBytes` below about 520,000 rejects every HTML report, while the JSON report of the same run may pass.
+Every real HTML report contains Playwright's viewer, about 517 kB of inlined JavaScript and CSS, so a policy with `limits.maxReportBytes` below about 520,000 rejects every HTML report, while the JSON report of the same run may pass.
 
 ## Policy
 
@@ -89,32 +186,6 @@ A policy file sets thresholds; numeric thresholds trigger when the observed valu
 ```
 
 The JSON Schema ships with the package as `testdrift.policy.schema.json` (also importable as `testdrift/testdrift.policy.schema.json`). An unknown key, a wrong type, or a value out of range is an error with its JSON path (exit code `2`). The metric definitions are in [`docs/METRICS.md`](https://github.com/Sorevalo/testdrift/blob/main/docs/METRICS.md).
-
-## GitHub Actions
-
-```yaml
-- name: Run Playwright
-  run: npx playwright test --reporter=json
-  env:
-    PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report.json
-
-- name: TestDrift verdict
-  if: ${{ !cancelled() }}
-  run: npx testdrift check --report playwright-report.json --format github
-```
-
-Playwright exits with a non-zero code when a test fails, so the TestDrift step needs `if: ${{ !cancelled() }}` (or `always()`) to run after a failed test run.
-
-With Playwright's HTML reporter, which writes to `playwright-report/` by default, point the step at that folder:
-
-```yaml
-- name: Run Playwright
-  run: npx playwright test --reporter=html
-
-- name: TestDrift verdict
-  if: ${{ !cancelled() }}
-  run: npx testdrift check --report playwright-report --format github
-```
 
 ## License
 

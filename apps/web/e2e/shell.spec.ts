@@ -1,12 +1,13 @@
-// Page shell: theme, security headers, the no-network guarantee, and the
-// static pages (Terms, Privacy, 404).
+// Page shell: the introduction, theme, security headers, the no-network
+// guarantee, and the static pages (Terms, Privacy, 404).
+import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, openAnalyzer, test } from './support/fixtures.js';
+import { REPORTS_DIR, expect, openAnalyzer, openReport, test } from './support/fixtures.js';
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
 
-const NIGHT = { theme: 'dark', background: 'rgb(13, 16, 32)' };
+const NIGHT = { theme: 'dark', background: 'rgb(11, 14, 27)' };
 const DAY = { theme: 'light', background: 'rgb(247, 245, 240)' };
 
 async function themeOf(page: Page): Promise<{ theme: string | undefined; background: string }> {
@@ -22,6 +23,28 @@ const TRY_CONNECT = async (): Promise<string> => {
     return 'blocked';
   }
 };
+
+test.describe('introduction', { tag: '@smoke' }, () => {
+  test('says what TestDrift is, under the only main heading', async ({ page }) => {
+    // Fails when two main headings are visible, for example the one of an example report.
+    const mainHeading = page.getByRole('heading', { level: 1 });
+    await openAnalyzer(page);
+    await expect(mainHeading).toHaveText('Open a Playwright report. See what to fix.');
+    const introduction = page.getByText('TestDrift is a report viewer for Playwright tests.');
+    await expect(introduction).toContainText('a PASS / WARN / FAIL verdict with the rules behind it');
+    await expect(introduction).toContainText('Nothing is uploaded');
+
+    // A report of your own takes its place, and the logo leads back.
+    await openReport(page, path.join(REPORTS_DIR, 'healthy.json'), 'healthy.json');
+    await expect(mainHeading).toHaveText('healthy.json');
+    await expect(introduction).toBeHidden();
+    await page.getByRole('link', { name: 'Spec Scan' }).click();
+    await expect(mainHeading).toHaveText('Spec Scan (Lite)');
+    await page.getByRole('link', { name: 'TestDrift', exact: true }).click();
+    await expect(mainHeading).toHaveText('Open a Playwright report. See what to fix.');
+    await expect(introduction).toBeVisible();
+  });
+});
 
 test.describe('theme', { tag: '@smoke' }, () => {
   // The system prefers light; the page must still open in Night.
@@ -120,6 +143,6 @@ test.describe('static pages', { tag: '@smoke' }, () => {
     expect(guard.drain()).toEqual(['console error: Failed to load resource: the server responded with a status of 404 (Not Found)']);
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to the analyzer' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Playwright report verdicts, computed in your browser' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Open a Playwright report. See what to fix.' })).toBeVisible();
   });
 });

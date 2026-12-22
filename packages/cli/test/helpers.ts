@@ -85,14 +85,22 @@ export interface SyntheticTest {
   /** Playwright test status: expected, unexpected, flaky, or skipped. */
   readonly status?: string;
   readonly durationMs?: number;
+  /** Attachments of the attempt, in an HTML report. */
+  readonly attachments?: readonly { readonly name: string; readonly contentType: string; readonly path: string }[];
+  /** Full text of the error, with its stack. */
+  readonly error?: string;
 }
 
 function resultStatusOf(status: string): string {
   return status === 'unexpected' ? 'failed' : status === 'skipped' ? 'skipped' : 'passed';
 }
 
-/** A minimal Playwright JSON report with one root suite per file. */
-export function syntheticReport(tests: readonly SyntheticTest[]): string {
+function errorsOf(test: SyntheticTest): { message: string }[] {
+  return test.error === undefined ? [] : [{ message: test.error }];
+}
+
+/** A minimal Playwright JSON report with one root suite per file; the first test is on line 1, the next one on line 2. */
+export function syntheticReport(tests: readonly SyntheticTest[], config: Readonly<Record<string, unknown>> = {}): string {
   const byFile = new Map<string, unknown[]>();
   tests.forEach((test, index) => {
     const file = test.file ?? 'a.spec.ts';
@@ -104,19 +112,20 @@ export function syntheticReport(tests: readonly SyntheticTest[]): string {
       tags: [],
       id: `id-${String(index)}`,
       file,
+      line: index + 1,
       tests: [
         {
           annotations: [],
           projectName: test.project ?? 'chromium',
           status,
-          results: [{ workerIndex: 0, parallelIndex: 0, status: resultStatus, duration: test.durationMs ?? 100, retry: 0, annotations: [] }],
+          results: [{ workerIndex: 0, parallelIndex: 0, status: resultStatus, duration: test.durationMs ?? 100, retry: 0, annotations: [], errors: errorsOf(test) }],
         },
       ],
     });
     byFile.set(file, specs);
   });
   return JSON.stringify({
-    config: { shard: null },
+    config: { shard: null, ...config },
     suites: [...byFile].map(([file, specs]) => ({ title: file, file, specs })),
     errors: [],
     stats: { startTime: '2026-01-01T00:00:00.000Z', duration: 1000, expected: 0, skipped: 0, unexpected: 0, flaky: 0 },
@@ -195,7 +204,7 @@ export function syntheticHtmlReport(tests: readonly SyntheticTest[]): string {
       path: [],
       ok: status !== 'unexpected',
       results: [
-        { duration, startTime: '2026-01-01T00:00:00.000Z', retry: 0, steps: [], errors: [], status: resultStatusOf(status), annotations: [], attachments: [], workerIndex: 0 },
+        { duration, startTime: '2026-01-01T00:00:00.000Z', retry: 0, steps: [], errors: errorsOf(test), status: resultStatusOf(status), annotations: [], attachments: test.attachments ?? [], workerIndex: 0 },
       ],
     });
     byFile.set(file, fileTests);

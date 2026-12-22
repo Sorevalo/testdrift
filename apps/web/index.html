@@ -3,24 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>TestDrift · Playwright report verdicts in your browser</title>
+    <title>TestDrift · Playwright report viewer that shows what to fix</title>
     <meta
       name="description"
-      content="Drop a Playwright JSON or HTML report and get a PASS / WARN / FAIL verdict with the rules that triggered it. Runs locally: nothing is uploaded."
+      content="Playwright report viewer: failures grouped by cause, changes since another run, flaky tests, and a PASS / WARN / FAIL verdict. Runs locally, nothing is uploaded."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/app.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body>
+  <body class="site">
     <header class="site-header">
       <div class="container header-inner">
         <a href="/" class="brand">
-          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <img src="/favicon.svg" alt="" width="28" height="28" />
           <span class="brand-title">TestDrift</span>
-          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
         </a>
+        <nav class="site-nav" aria-label="Tools">
+          <a href="/#/overview" data-view="report">Report</a>
+          <a href="/#/spec-scan" data-view="spec-scan">Spec Scan</a>
+        </nav>
         <div class="header-actions">
+          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
           <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="true" aria-label="Night theme">
             <span class="theme-switch-knob" aria-hidden="true">
               <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" focusable="false">
@@ -36,291 +41,212 @@
       </div>
     </header>
 
-    <main class="container">
-      <section class="hero">
-        <h1>Playwright report verdicts, computed in your browser</h1>
-        <p>
-          Drop a Playwright JSON or HTML report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict with the
-          exact rules that triggered it.<br />
-          Nothing is uploaded: this page cannot make network requests.
-        </p>
-      </section>
-
-      <div id="mode-tabs" class="mode-bar" role="tablist" aria-label="Analysis mode">
-        <button type="button" role="tab" id="tab-single" aria-controls="panel-single" aria-selected="true" tabindex="0">Single run</button>
-        <button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1">
-          Compare runs (baseline vs PR)
-        </button>
-        <button type="button" role="tab" id="tab-spec" aria-controls="panel-spec" aria-selected="false" tabindex="-1">Spec Scan (Lite)</button>
-      </div>
-
-      <section id="panel-single" role="tabpanel" aria-labelledby="tab-single" class="grid-main" tabindex="0">
-        <div class="stack">
-          <div class="card">
-            <h2>1. Playwright report</h2>
-            <div id="drop-single" class="dropzone">
-              <strong>Drop a report file here</strong>
-              <p>Generated with <code>--reporter=json</code>, or the HTML report's <code>index.html</code></p>
-              <input id="file-single" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="Playwright report" />
-              <button type="button" id="pick-single">Choose report file</button>
-            </div>
-            <div id="error-single" class="error-banner" role="alert" hidden></div>
-            <div class="hint">Or load a sample report:</div>
-            <div class="sample-pills">
-              <button type="button" data-sample="healthy">Healthy · PASS</button>
-              <button type="button" data-sample="flaky">Flaky · FAIL</button>
-              <button type="button" data-sample="slow">Slow · WARN</button>
-              <button type="button" data-sample="empty">Empty run · FAIL</button>
-            </div>
+    <main>
+      <section id="panel-report" aria-label="Report">
+        <div id="start" class="container">
+          <div class="hero">
+            <h1>Open a Playwright report. See what to fix.</h1>
+            <p>
+              TestDrift is a report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky
+              tests, and gives a PASS / WARN / FAIL verdict with the rules behind it.<br />
+              Nothing is uploaded: this page cannot make network requests.
+            </p>
           </div>
 
-          <div data-policy-slot>
-            <div id="policy-card" class="card">
-              <h2>
-                2. Policy
-                <span class="row-actions">
-                  <input id="file-policy" type="file" accept=".json,application/json" hidden aria-label="Policy JSON file" />
-                  <button type="button" class="btn-sm" id="import-policy" disabled>Import</button>
-                  <button type="button" class="btn-sm" id="export-policy" disabled>Export</button>
-                  <button type="button" class="btn-sm" id="reset-policy" disabled>Reset</button>
-                </span>
-              </h2>
-              <p id="policy-source" class="policy-source" aria-live="polite">Loading the built-in default policy…</p>
-              <div id="error-policy" class="error-banner" role="alert" hidden></div>
-              <div id="policy-host" class="busy-host">
-                <div class="busy-anchor">
-                  <div id="busy-policy" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
-                </div>
-                <div id="policy-fields" class="busy-region" aria-busy="false">
-                  <fieldset class="field-group" disabled>
-                    <legend>Fail when</legend>
-                    <div class="field-row">
-                      <label for="pol-failed">Failed tests &gt;</label><input id="pol-failed" type="number" min="0" step="1" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-skip">Skips without reason &gt;</label><input id="pol-skip" type="number" min="0" step="1" />
-                    </div>
-                    <div class="field-row"><label for="pol-empty">Empty run (0 executed)</label><input id="pol-empty" type="checkbox" /></div>
-                  </fieldset>
-                  <fieldset class="field-group" disabled>
-                    <legend>Warn when</legend>
-                    <div class="field-row">
-                      <label for="pol-flaky">Flaky tests &gt;</label><input id="pol-flaky" type="number" min="0" step="1" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-retried">Retried share &gt; (%)</label><input id="pol-retried" type="number" min="0" max="100" step="0.5" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-p95">P95 latency &gt; (ms)</label><input id="pol-p95" type="number" min="0" step="500" />
-                    </div>
-                  </fieldset>
-                  <fieldset class="field-group" disabled>
-                    <legend>Compare: fail when</legend>
-                    <div class="field-row">
-                      <label for="pol-new-failures">New failures &gt;</label><input id="pol-new-failures" type="number" min="0" step="1" />
-                    </div>
-                  </fieldset>
-                  <fieldset class="field-group" disabled>
-                    <legend>Compare: warn when</legend>
-                    <div class="field-row">
-                      <label for="pol-new-flaky">New flaky tests &gt;</label><input id="pol-new-flaky" type="number" min="0" step="1" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-p95-growth-pct">P95 growth &gt; (%)</label><input id="pol-p95-growth-pct" type="number" min="0" step="1" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-p95-growth-ms">and P95 growth &gt; (ms)</label><input id="pol-p95-growth-ms" type="number" min="0" step="100" />
-                    </div>
-                  </fieldset>
-                  <fieldset class="field-group" disabled>
-                    <legend>Limits</legend>
-                    <div class="field-row">
-                      <label for="pol-min-sample">Min. tests for P50/P95</label><input id="pol-min-sample" type="number" min="1" step="1" />
-                    </div>
-                    <div class="field-row">
-                      <label for="pol-max-bytes">Max report size (bytes)</label
-                      ><input id="pol-max-bytes" class="wide" type="number" min="1" step="1" />
-                    </div>
-                  </fieldset>
-                  <p class="muted-note">Changes apply at once. Nothing is stored: export the policy to keep it.</p>
-                </div>
+          <div class="start-grid">
+            <div class="dropzone dropzone-main" data-drop="open">
+              <svg class="dropzone-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M6 13.5a3.5 3.5 0 0 1 3.5-3.5h9l4.5 5h15.5a3.5 3.5 0 0 1 3.5 3.5V35a3.5 3.5 0 0 1-3.5 3.5h-29A3.5 3.5 0 0 1 6 35z" />
+                <path d="M24 33V22M19.5 26l4.5-4.5 4.5 4.5" />
+              </svg>
+              <p class="dropzone-title"><span class="for-mouse">Drop your report anywhere on this page</span><span class="for-touch">Open your report</span></p>
+              <p>The <code>playwright-report</code> folder, its <code>index.html</code>, a JSON report, or the ZIP file from your CI. Open several runs at once to see their history.</p>
+              <div class="dropzone-actions">
+                <button type="button" class="button button-primary" id="pick-report">Choose files</button>
+                <button type="button" class="button" id="pick-folder">Choose a folder</button>
               </div>
             </div>
-          </div>
-        </div>
 
-        <div id="single-host" class="busy-host">
-          <div class="busy-anchor">
-            <div id="busy-single" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
-          </div>
-          <div id="single-results" class="stack busy-region" aria-busy="true">
-            <p id="source-label" class="source-label" aria-live="polite">Analyzing…</p>
-            <div id="verdict-box" class="verdict">
-              <div>
-                <div id="verdict-badge" class="verdict-badge">…</div>
-                <div id="verdict-subtitle" class="verdict-sub"></div>
-                <ul id="verdict-reasons" class="verdict-reasons"></ul>
-              </div>
-              <button type="button" class="primary" id="copy-md">Copy PR Markdown</button>
-            </div>
-
-            <div id="kpi-grid" class="kpi-grid"></div>
-
-            <div class="card">
-              <h2><span>Worker load (<code>parallelIndex</code>)</span></h2>
-              <div id="worker-bars"></div>
-              <p id="worker-note" class="muted-note"></p>
-            </div>
-
-            <div class="card">
-              <h2>
-                Diagnostics
-                <span class="filter-pills" id="table-filters" role="group" aria-label="Filter tests">
-                  <button type="button" class="is-active" data-filter="all" aria-pressed="true">All</button>
-                  <button type="button" data-filter="failed" aria-pressed="false">Failed</button>
-                  <button type="button" data-filter="flaky" aria-pressed="false">Flaky</button>
-                  <button type="button" data-filter="skip-unreasoned" aria-pressed="false">Skip w/o reason</button>
-                  <button type="button" data-filter="slow" aria-pressed="false">Slowest</button>
-                </span>
-              </h2>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Test</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Tags</th>
-                      <th scope="col">Duration</th>
-                      <th scope="col">Attempts</th>
-                      <th scope="col">Worker</th>
-                      <th scope="col">Detail</th>
-                    </tr>
-                  </thead>
-                  <tbody id="diag-tbody"></tbody>
-                </table>
-              </div>
-              <p id="diag-note" class="muted-note" hidden></p>
-            </div>
-
-            <div class="card">
-              <h2>PR summary (same Markdown as the CLI)</h2>
-              <pre id="md-output"></pre>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" class="grid-main" tabindex="0" hidden>
-        <div class="stack">
-          <div class="card">
-            <h2>
-              1. Baseline and PR reports
-              <button type="button" class="btn-sm" id="load-compare-sample">Load sample pair</button>
-            </h2>
-            <div class="compare-grid">
-              <div id="drop-base" class="dropzone">
-                <strong>Baseline report (<code>main</code>)</strong>
-                <p id="base-label">Not loaded yet</p>
-                <input id="file-base" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="Baseline Playwright report" />
-                <button type="button" id="pick-base">Choose baseline report</button>
-              </div>
-              <div id="drop-curr" class="dropzone">
-                <strong>PR report</strong>
-                <p id="curr-label">Not loaded yet</p>
-                <input id="file-curr" type="file" accept=".json,application/json,.html,text/html" hidden aria-label="PR Playwright report" />
-                <button type="button" id="pick-curr">Choose PR report</button>
-              </div>
-            </div>
-            <div id="error-compare" class="error-banner" role="alert" hidden></div>
-          </div>
-          <div data-policy-slot></div>
-        </div>
-
-        <div id="compare-host" class="busy-host">
-          <div class="busy-anchor">
-            <div id="busy-compare" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
-          </div>
-          <div id="compare-area" class="stack busy-region" aria-busy="false">
-            <div id="compare-empty" class="card">
-              <h2>Compare a PR with its baseline</h2>
-              <p class="muted-note">
-                Choose both reports, or load the sample pair: the same suite twice, with two slow pages in the PR run. Tests are matched by spec id and
-                project.
+            <section class="use-card" aria-labelledby="use-title">
+              <h2 id="use-title">Get it for every run</h2>
+              <ol class="use-list">
+                <li>
+                  <p>In place of the default HTML report, in <code>playwright.config.ts</code>:</p>
+                  <div class="command"><code>reporter: [['testdrift/reporter']]</code><button type="button" class="command-copy" data-copy="reporter: [['testdrift/reporter']]" aria-label="Copy the reporter setting">Copy</button></div>
+                </li>
+                <li>
+                  <p>From a report that is there already:</p>
+                  <div class="command"><code>npx testdrift report</code><button type="button" class="command-copy" data-copy="npx testdrift report" aria-label="Copy the report command">Copy</button></div>
+                </li>
+                <li>
+                  <p>As a check for pull requests, with an exit code:</p>
+                  <div class="command"><code>npx testdrift check</code><button type="button" class="command-copy" data-copy="npx testdrift check" aria-label="Copy the check command">Copy</button></div>
+                </li>
+              </ol>
+              <p class="use-note">
+                <code>npm install --save-dev testdrift</code> · <a href="https://github.com/Sorevalo/testdrift#readme" rel="noreferrer">Guide on GitHub</a>
               </p>
+            </section>
+          </div>
+
+          <div id="example-bar" class="example-bar">
+            <h2>Look around in an example</h2>
+            <div class="example-buttons" role="group" aria-label="Examples">
+              <button type="button" class="toggle" data-sample="broken" aria-pressed="true">Broken run</button>
+              <button type="button" class="toggle" data-sample="healthy" aria-pressed="false">All passed</button>
+              <button type="button" class="toggle" data-sample="slow" aria-pressed="false">Slow pages</button>
+              <button type="button" class="toggle" data-sample="empty" aria-pressed="false">Nothing ran</button>
             </div>
-            <div id="compare-results" class="stack" hidden>
-              <p id="compare-source" class="source-label" aria-live="polite"></p>
-              <div id="compare-verdict" class="verdict">
-                <div>
-                  <div id="compare-badge" class="verdict-badge">…</div>
-                  <div id="compare-subtitle" class="verdict-sub"></div>
-                  <div class="verdict-sub">The verdict is the worse of the PR's own checks and the comparison rules.</div>
-                  <ul id="compare-reasons" class="verdict-reasons"></ul>
-                </div>
-                <button type="button" class="primary" id="copy-md-compare">Copy PR Markdown</button>
-              </div>
+          </div>
+        </div>
 
-              <div id="compare-kpis" class="kpi-grid"></div>
+        <input id="file-report" type="file" accept=".html,.htm,.json,.zip,text/html,application/json,application/zip" multiple hidden aria-label="Playwright reports" />
+        <input id="folder-report" type="file" webkitdirectory hidden aria-label="Playwright report folder" />
+        <input id="file-baseline" type="file" accept=".html,.htm,.json,.zip,text/html,application/json,application/zip" multiple hidden aria-label="Baseline report" />
+        <input id="file-history" type="file" accept=".html,.htm,.json,.zip,text/html,application/json,application/zip" multiple hidden aria-label="Earlier reports" />
 
-              <div class="card">
-                <h2>Changed tests</h2>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Test</th>
-                        <th scope="col">Change</th>
-                        <th scope="col">Baseline</th>
-                        <th scope="col">PR</th>
-                        <th scope="col">Duration delta</th>
-                      </tr>
-                    </thead>
-                    <tbody id="compare-tbody"></tbody>
-                  </table>
-                </div>
-                <p id="compare-note" class="muted-note"></p>
-              </div>
-
-              <div class="card">
-                <h2><span>PR summary (same Markdown as the CLI with <code>--baseline</code>)</span></h2>
-                <pre id="md-compare"></pre>
-              </div>
+        <div class="container">
+          <div id="error-report" class="error-banner" role="alert" hidden></div>
+          <p id="report-notes" class="report-notes" role="status" hidden></p>
+          <div id="report-host" class="busy-host">
+            <div class="busy-anchor">
+              <div id="busy-report" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
             </div>
+            <div id="report-view" class="busy-region" aria-busy="true"></div>
           </div>
         </div>
       </section>
 
-      <section id="panel-spec" role="tabpanel" aria-labelledby="tab-spec" class="stack" tabindex="0" hidden>
-        <div class="notice">
+      <section id="panel-spec" class="container spec-scan" aria-labelledby="spec-title" hidden>
+        <div class="hero">
+          <h1 id="spec-title">Spec Scan (Lite)</h1>
+          <p>Paste a test file and see the habits that make tests flaky: fixed waits, focused tests, skips without a reason, and more.</p>
+        </div>
+        <p class="spec-notice">
           <strong>Heuristic preview.</strong> This line-based scan catches obvious patterns and misses constructs that span several lines.
           <code>@sorevalo/eslint-plugin-testdrift</code> in your editor and CI is authoritative.
-        </div>
-        <div class="card">
-          <h2>
-            <span>Paste a <code>.spec.ts</code> file</span>
-            <span class="row-actions">
-              <button type="button" class="btn-sm" data-spec-sample="problematic">Load problematic spec</button>
-              <button type="button" class="btn-sm" data-spec-sample="clean">Load clean spec</button>
-            </span>
-          </h2>
-          <label for="spec-input" class="hint">Spec source</label>
-          <textarea id="spec-input" spellcheck="false" autocomplete="off"></textarea>
-          <div class="actions-row"><button type="button" class="primary" id="run-spec-scan">Scan spec</button></div>
-          <div id="error-spec" class="error-banner" role="alert" hidden></div>
-        </div>
-        <div id="spec-host" class="busy-host">
-          <div class="busy-anchor">
-            <div id="busy-spec" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
+        </p>
+        <div class="spec-grid">
+          <div class="spec-card">
+            <div class="spec-head">
+              <label for="spec-input">Spec source</label>
+              <div class="example-buttons">
+                <button type="button" class="toggle" data-spec-sample="problematic">Load problematic spec</button>
+                <button type="button" class="toggle" data-spec-sample="clean">Load clean spec</button>
+              </div>
+            </div>
+            <textarea id="spec-input" spellcheck="false" autocomplete="off"></textarea>
+            <button type="button" class="button button-primary" id="run-spec-scan">Scan spec</button>
+            <div id="error-spec" class="error-banner" role="alert" hidden></div>
           </div>
-          <div id="spec-results" class="card busy-region" aria-busy="false">
-            <h2>Findings <span id="spec-summary" class="summary-note" aria-live="polite"></span></h2>
-            <div id="spec-findings">
-              <p class="muted-note">Paste a spec or load a sample, then choose Scan spec.</p>
+          <div id="spec-host" class="busy-host">
+            <div class="busy-anchor">
+              <div id="busy-spec" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
+            </div>
+            <div id="spec-results" class="spec-card busy-region" aria-busy="false">
+              <div class="spec-head">
+                <h2>Findings</h2>
+                <span id="spec-summary" class="spec-summary" aria-live="polite"></span>
+              </div>
+              <div id="spec-findings">
+                <p class="muted-note">Paste a spec or load a sample, then choose Scan spec.</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
     </main>
+
+    <dialog id="policy-panel" class="side-panel" aria-labelledby="policy-title">
+      <div class="side-panel-head">
+        <h2 id="policy-title">Policy</h2>
+        <button type="button" class="side-panel-close" id="close-policy" aria-label="Close the policy">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      </div>
+      <p class="muted-note">The limits that decide PASS, WARN, or FAIL. Changes apply to the open report at once.</p>
+      <p id="policy-source" class="policy-source" aria-live="polite">Loading the built-in default policy…</p>
+      <div class="side-panel-actions">
+        <input id="file-policy" type="file" accept=".json,application/json" hidden aria-label="Policy JSON file" />
+        <button type="button" class="button" id="import-policy" disabled>Import</button>
+        <button type="button" class="button" id="export-policy" disabled>Export</button>
+        <button type="button" class="button" id="reset-policy" disabled>Reset</button>
+      </div>
+      <div id="error-policy" class="error-banner" role="alert" hidden></div>
+      <div id="policy-host" class="busy-host">
+        <div class="busy-anchor">
+          <div id="busy-policy" class="busy-indicator" role="status" aria-live="polite"><span class="busy-spinner" aria-hidden="true"></span><span class="busy-text"></span></div>
+        </div>
+        <div id="policy-fields" class="busy-region" aria-busy="false">
+          <fieldset class="field-group" disabled>
+            <legend>Fail when</legend>
+            <div class="field-row">
+              <label for="pol-failed">Failed tests &gt;</label>
+              <input id="pol-failed" type="number" min="0" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-skip">Skips without reason &gt;</label>
+              <input id="pol-skip" type="number" min="0" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-empty">Empty run (0 executed)</label>
+              <input id="pol-empty" type="checkbox" />
+            </div>
+          </fieldset>
+          <fieldset class="field-group" disabled>
+            <legend>Warn when</legend>
+            <div class="field-row">
+              <label for="pol-flaky">Flaky tests &gt;</label>
+              <input id="pol-flaky" type="number" min="0" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-retried">Retried share &gt; (%)</label>
+              <input id="pol-retried" type="number" min="0" max="100" step="0.5" />
+            </div>
+            <div class="field-row">
+              <label for="pol-p95">P95 latency &gt; (ms)</label>
+              <input id="pol-p95" type="number" min="0" step="500" />
+            </div>
+          </fieldset>
+          <fieldset class="field-group" disabled>
+            <legend>With a baseline: fail when</legend>
+            <div class="field-row">
+              <label for="pol-new-failures">New failures &gt;</label>
+              <input id="pol-new-failures" type="number" min="0" step="1" />
+            </div>
+          </fieldset>
+          <fieldset class="field-group" disabled>
+            <legend>With a baseline: warn when</legend>
+            <div class="field-row">
+              <label for="pol-new-flaky">New flaky tests &gt;</label>
+              <input id="pol-new-flaky" type="number" min="0" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-p95-growth-pct">P95 growth &gt; (%)</label>
+              <input id="pol-p95-growth-pct" type="number" min="0" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-p95-growth-ms">and P95 growth &gt; (ms)</label>
+              <input id="pol-p95-growth-ms" type="number" min="0" step="100" />
+            </div>
+          </fieldset>
+          <fieldset class="field-group" disabled>
+            <legend>Limits</legend>
+            <div class="field-row">
+              <label for="pol-min-sample">Min. tests for P50/P95</label>
+              <input id="pol-min-sample" type="number" min="1" step="1" />
+            </div>
+            <div class="field-row">
+              <label for="pol-max-bytes">Max report size (bytes)</label>
+              <input id="pol-max-bytes" class="wide" type="number" min="1" step="1" />
+            </div>
+          </fieldset>
+          <p class="muted-note">Nothing is stored. Export the policy to keep it, and use the same file with <code>testdrift check --policy</code>.</p>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="drop-overlay" class="drop-overlay" hidden><p>Drop to open the report</p></div>
 
     <footer class="site-footer">
       <div class="container">

@@ -1,3 +1,4 @@
+import { byMatchKey, matchKeys } from './identity.js';
 import { compareTests, isFlakyInRun, latencyMs, latencyPercentiles, toTestRef, isExecuted, type TestRef } from './metrics.js';
 import { compareStrings } from './order.js';
 import type { PlaywrightRun, TestCase } from './report.js';
@@ -18,13 +19,13 @@ export interface LatencyChange {
   readonly deltaMs: number;
 }
 
-/** Result of pairing a baseline run with the current run by test identity. */
+/** Result of pairing a baseline run with the current run by file, titles, and project (see identity.ts). */
 export interface RunComparison {
   /** In the current run only. */
   readonly added: readonly TestRef[];
   /** In the baseline only. */
   readonly removed: readonly TestRef[];
-  /** Number of identities present in both runs. */
+  /** Number of tests present in both runs. */
   readonly inBoth: number;
   /** Failed now; absent from the baseline or not failed there. */
   readonly newFailures: readonly TestRef[];
@@ -43,23 +44,25 @@ function sortedRefs(tests: readonly TestCase[]): TestRef[] {
   return [...tests].sort(compareTests).map(toTestRef);
 }
 
-/** Pairs tests by identity (`spec.id` + project) and reports what changed. */
+/** Pairs tests by file, titles, and project, and reports what changed. */
 export function compareRuns(baseline: PlaywrightRun, current: PlaywrightRun, options: CompareOptions): RunComparison {
-  const baselineById = new Map(baseline.tests.map((test) => [test.id, test]));
-  const currentIds = new Set(current.tests.map((test) => test.id));
+  const baselineByKey = byMatchKey(baseline.tests);
+  const currentKeys = matchKeys(current.tests);
+  const present = new Set(currentKeys.values());
+  const beforeOf = (test: TestCase): TestCase | undefined => baselineByKey.get(currentKeys.get(test) ?? '');
 
-  const added = current.tests.filter((test) => !baselineById.has(test.id));
-  const removed = baseline.tests.filter((test) => !currentIds.has(test.id));
-  const newFailures = current.tests.filter((test) => test.status === 'failed' && baselineById.get(test.id)?.status !== 'failed');
+  const added = current.tests.filter((test) => beforeOf(test) === undefined);
+  const removed = [...baselineByKey].filter(([key]) => !present.has(key)).map(([, test]) => test);
+  const newFailures = current.tests.filter((test) => test.status === 'failed' && beforeOf(test)?.status !== 'failed');
   const newFlaky = current.tests.filter((test) => {
     if (!isFlakyInRun(test)) return false;
-    const before = baselineById.get(test.id);
+    const before = beforeOf(test);
     return before === undefined || !isFlakyInRun(before);
   });
 
   const slowerTests: LatencyChange[] = [];
   for (const test of current.tests) {
-    const before = baselineById.get(test.id);
+    const before = beforeOf(test);
     if (before === undefined || !isExecuted(test) || !isExecuted(before)) continue;
     const deltaMs = latencyMs(test) - latencyMs(before);
     if (deltaMs > 0) slowerTests.push({ test: toTestRef(test), baselineMs: latencyMs(before), currentMs: latencyMs(test), deltaMs });

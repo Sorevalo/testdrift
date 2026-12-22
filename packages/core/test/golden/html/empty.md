@@ -1,6 +1,14 @@
 ## TestDrift verdict: FAIL
 
-1 FAIL rule and 0 WARN rules triggered.
+The report contains no tests, so nothing was checked.
+
+### Policy
+
+| Level | Finding | Rule |
+| --- | --- | --- |
+| FAIL | The report contains no tests. Check the test filter (--grep, --project, shard) and the test directory. | `failOn.emptyRun` |
+
+### Numbers
 
 | Metric | Value |
 | --- | --- |
@@ -12,16 +20,6 @@
 | CI time (all attempts) | 0 ms |
 | Wall time | 168 ms |
 | Worker restarts (usually after failures) | n/a (not recorded in HTML reports) |
-
-### Triggered rules
-
-| Level | Rule | Observed | Threshold |
-| --- | --- | --- | --- |
-| FAIL | `failOn.emptyRun` | yes | enabled |
-
-#### FAIL · `failOn.emptyRun`
-
-The report contains no tests. Check the test filter (--grep, --project, shard) and the test directory.
 
 ---
 

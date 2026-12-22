@@ -70,3 +70,77 @@ td {
 [hidden] {
   display: none !important;
 }
+
+:root {
+  color-scheme: light;
+  background: #f4f5f9;
+  color: #1c2033;
+}
+
+main {
+  margin-top: 1rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #dfe2ec;
+  border-radius: 12px;
+  background: #fff;
+}
+
+nav a {
+  color: #3443b0;
+}
+
+button,
+input,
+select,
+textarea {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #b9bfd6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  background: #3443b0;
+  color: #fff;
+}
+
+input[type='number'] {
+  width: 4.5rem;
+}
+
+@media (max-width: 600px) {
+  #items :is(th, td) {
+    padding: 0.25rem;
+  }
+  #items button {
+    padding: 0.25rem 0.4rem;
+  }
+  #items input {
+    width: 3rem;
+    padding: 0.25rem;
+  }
+}
+
+.banner {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: #ffe2b8;
+}
+
+@media (max-width: 600px) {
+  /* The demo's deliberate layout bug: the offer covers the page on small screens. */
+  .banner {
+    position: fixed;
+    inset: 4rem 1rem 6rem;
+    display: grid;
+    place-items: center;
+    font-size: 1.4rem;
+    text-align: center;
+  }
+  .banner[hidden] {
+    display: none;
+  }
+}

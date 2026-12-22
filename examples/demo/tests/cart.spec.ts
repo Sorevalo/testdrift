@@ -1,16 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { cartPath } from './support/demo.js';
+import { browseCartPath, cartPath } from './support/demo.js';
 
 test.describe('cart', () => {
   test('adds an item to the cart', { tag: '@critical' }, async ({ page }) => {
-    await page.goto('/cart.html');
+    await page.goto(browseCartPath());
     await page.getByRole('button', { name: 'Add Linen Notebook' }).click();
     await expect(page.getByRole('row', { name: /Linen Notebook/ })).toBeVisible();
     await expect(page.getByTestId('subtotal')).toHaveText('12.00');
   });
 
   test('removes an item from the cart', { tag: '@critical' }, async ({ page }) => {
-    await page.goto('/cart.html');
+    await page.goto(browseCartPath());
     await page.getByRole('button', { name: 'Add Stoneware Mug' }).click();
     await page.getByRole('button', { name: 'Remove Stoneware Mug' }).click();
     await expect(page.getByText('Your cart is empty.')).toBeVisible();

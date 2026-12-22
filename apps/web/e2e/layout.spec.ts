@@ -1,7 +1,8 @@
-// Layouts at 390 px and 1440 px: nothing overflows horizontally, and the
+// Layouts at 390 px and 1440 px: nothing overflows horizontally, a phone shows
+// one thing at a time, and the
 // footer is one line on wide screens and may wrap on narrow ones.
 import type { Locator, Page } from '@playwright/test';
-import { expect, hasNoHorizontalOverflow, openAnalyzer, test } from './support/fixtures.js';
+import { expect, hasNoHorizontalOverflow, openAnalyzer, showView, test } from './support/fixtures.js';
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -44,19 +45,27 @@ for (const viewport of VIEWPORTS) {
   test.describe(`${String(viewport.width)} px`, { tag: '@layout' }, () => {
     test.use({ viewport });
 
-    test('every analyzer tab fits the viewport', async ({ page }) => {
+    test('every view fits the viewport', async ({ page }) => {
       await openAnalyzer(page);
-      expect(await hasNoHorizontalOverflow(page)).toBe(true);
+      for (const view of ['Overview', 'Tests', 'Timeline', 'Changes', 'History'] as const) {
+        await showView(page, view);
+        await expect(page.getByRole('tabpanel', { name: view })).toBeVisible();
+        expect(await hasNoHorizontalOverflow(page), view).toBe(true);
+      }
+      await showView(page, 'Tests');
+      await page.keyboard.press('j');
+      await expect(page.getByTestId('test-detail').getByRole('heading', { level: 2 })).toBeVisible();
+      expect(await hasNoHorizontalOverflow(page), 'an open test').toBe(true);
 
-      await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
-      await page.getByRole('button', { name: 'Load sample pair' }).click();
-      await expect(page.getByTestId('compare-badge')).toHaveText('WARN');
-      expect(await hasNoHorizontalOverflow(page)).toBe(true);
+      await page.getByRole('button', { name: 'Default policy' }).click();
+      await expect(page.getByRole('dialog', { name: 'Policy' })).toBeVisible();
+      expect(await hasNoHorizontalOverflow(page), 'the policy').toBe(true);
+      await page.keyboard.press('Escape');
 
-      await page.getByRole('tab', { name: 'Spec Scan (Lite)' }).click();
+      await page.getByRole('link', { name: 'Spec Scan' }).click();
       await page.getByRole('button', { name: 'Load problematic spec' }).click();
       await expect(page.getByTestId('spec-summary')).toHaveText('7 findings');
-      expect(await hasNoHorizontalOverflow(page)).toBe(true);
+      expect(await hasNoHorizontalOverflow(page), 'Spec Scan').toBe(true);
     });
 
     for (const path of ['/terms', '/privacy', '/404']) {
@@ -68,6 +77,26 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+test.describe('on a phone', { tag: '@layout' }, () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the list and the open test take turns, and nothing asks to drag a file', async ({ page }) => {
+    await openAnalyzer(page);
+    await expect(page.getByText('Open your report')).toBeVisible();
+    await expect(page.getByText('Drop your report anywhere on this page')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Choose a folder' })).toBeHidden();
+
+    await showView(page, 'Tests');
+    const list = page.getByTestId('test-list');
+    await list.getByRole('button', { name: /filters products by category.*chromium/ }).click();
+    await expect(page.getByTestId('test-detail')).toBeVisible();
+    await expect(list).toBeHidden();
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(list).toBeVisible();
+    await expect(page.getByTestId('test-detail')).toBeHidden();
+  });
+});
 
 test.describe('footer', { tag: '@layout' }, () => {
   test.describe('wide screen', () => {

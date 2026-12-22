@@ -1,6 +1,19 @@
 ## TestDrift verdict: WARN
 
-0 FAIL rules and 1 WARN rule triggered.
+All 24 tests passed in 33.7 s.
+
+### Slow tests
+
+- account.spec.ts › account › lists the recent orders \[chromium\]: 32.2 s
+- catalog.spec.ts › catalog › finds products by name \[chromium\]: 32.1 s
+
+### Policy
+
+| Level | Finding | Rule |
+| --- | --- | --- |
+| WARN | P95 latency is 32.1 s (allowed: 30.0 s). | `warnOn.p95DurationMs` |
+
+### Numbers
 
 | Metric | Value |
 | --- | --- |
@@ -12,19 +25,6 @@
 | CI time (all attempts) | 1 min 8 s |
 | Wall time | 33.7 s |
 | Worker restarts (usually after failures) | 0 |
-
-### Triggered rules
-
-| Level | Rule | Observed | Threshold |
-| --- | --- | --- | --- |
-| WARN | `warnOn.p95DurationMs` | 32.1 s | 30.0 s |
-
-#### WARN · `warnOn.p95DurationMs`
-
-P95 latency is 32.1 s (allowed: 30.0 s).
-
-- account.spec.ts › account › lists the recent orders \[chromium\]
-- catalog.spec.ts › catalog › finds products by name \[chromium\]
 
 ### Slow outliers (informational)
 

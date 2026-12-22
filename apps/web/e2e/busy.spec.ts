@@ -1,13 +1,12 @@
 // The "Analyzing…" indicator: it appears when the Worker takes longer than
-// ~150 ms, keeps the previous result visible but dimmed, and disappears when
+// ~150 ms, keeps the previous result visible without colour, and disappears when
 // the answer arrives. Timing is recorded as an annotation, never asserted
 // (AGENTS.md §9). Where a test needs the indicator on screen for a known
 // time, it keeps the Worker busy first, so it never depends on machine speed.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { REPO_ROOT, chooseFile, cliVerdict, expect, openAnalyzer, test } from './support/fixtures.js';
+import { REPORTS_DIR, REPO_ROOT, THEMES, chooseFile, cliVerdict, expect, openAnalyzer, openReport, reportTitle, seriousViolations, showView, test, useTheme } from './support/fixtures.js';
 
 interface BusyEvent {
   readonly at: number;
@@ -69,20 +68,6 @@ async function spinnerAnimation(page: Page, statusId: string): Promise<string> {
   });
 }
 
-async function useTheme(page: Page, theme: 'Night' | 'Day'): Promise<void> {
-  const themeSwitch = page.getByRole('switch', { name: 'Night theme' });
-  const night = (await themeSwitch.getAttribute('aria-checked')) === 'true';
-  if (night !== (theme === 'Night')) await themeSwitch.click();
-  await expect(themeSwitch).toHaveAttribute('aria-checked', String(theme === 'Night'));
-}
-
-async function seriousViolations(page: Page): Promise<string[]> {
-  const results = await new AxeBuilder({ page }).analyze();
-  return results.violations
-    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-    .map((violation) => `${violation.id} (${String(violation.impact)}): ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`);
-}
-
 test.describe('busy indicator', { tag: '@busy' }, () => {
   test('appears while a 20,000-test report is judged and disappears with the verdict', async ({ page }, testInfo) => {
     test.slow();
@@ -92,9 +77,8 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
     await openAnalyzer(page);
 
     // As is: whether the indicator shows depends on the machine, so this run is recorded only.
-    await recordBusy(page, 'single-host', 'busy-single');
-    await chooseFile(page, 'Choose report file', file);
-    await expect(page.getByTestId('source-label')).toHaveText('Showing: large-report.json');
+    await recordBusy(page, 'report-host', 'busy-report');
+    await openReport(page, file, 'large-report.json');
     const unheld = await busyEvents(page);
     testInfo.annotations.push({
       type: 'indicator shown for the 20,000-test report without a hold (informational)',
@@ -103,44 +87,44 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
 
     // With the Worker kept busy for 1.5 s first, the indicator must appear, and
     // it must go away when the verdict for the 20,000 tests arrives.
-    await page.getByRole('button', { name: 'Flaky · FAIL' }).click();
-    await expect(page.getByTestId('source-label')).toHaveText('Showing: Flaky sample report');
-    await recordBusy(page, 'single-host', 'busy-single');
+    await chooseFile(page, 'Open another report', path.join(REPORTS_DIR, 'healthy.json'));
+    await expect(reportTitle(page, 'healthy.json')).toBeVisible();
+    await recordBusy(page, 'report-host', 'busy-report');
     const hold = await holdWorker(page, 1500);
-    await chooseFile(page, 'Choose report file', file);
-    await expect(page.getByTestId('busy-single')).toHaveText('Analyzing…');
-    await expect(page.getByTestId('single-results')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByTestId('verdict-badge')).toHaveText('FAIL');
+    await chooseFile(page, 'Open another report', file);
+    await expect(page.getByTestId('busy-report')).toHaveText('Analyzing…');
+    await expect(page.getByTestId('report-view')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('verdict-badge')).toHaveText('PASS');
     await hold.done;
 
-    await expect(page.getByTestId('source-label')).toHaveText('Showing: large-report.json');
+    await expect(reportTitle(page, 'large-report.json')).toBeVisible();
     await expect(page.getByTestId('verdict-badge')).toHaveText(expected.verdict);
-    await expect(page.getByTestId('single-host')).not.toHaveClass(/is-busy/);
-    await expect(page.getByTestId('busy-single')).toHaveText('');
-    await expect(page.getByTestId('single-results')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.getByTestId('report-host')).not.toHaveClass(/is-busy/);
+    await expect(page.getByTestId('busy-report')).toHaveText('');
+    await expect(page.getByTestId('report-view')).toHaveAttribute('aria-busy', 'false');
     // Shown with its text, then hidden again, exactly once.
     const states = (await busyEvents(page)).map((event) => `${String(event.busy)}:${event.text}`);
     expect(states).toEqual(['false:', 'true:Analyzing…', 'false:']);
   });
 
-  for (const theme of ['Night', 'Day'] as const) {
-    test(`in ${theme}: the previous result stays visible but dimmed, the page stays usable, and axe passes`, async ({ page }) => {
+  for (const theme of THEMES) {
+    test(`in ${theme}: the previous result stays visible without colour, the page stays usable, and axe passes`, async ({ page }) => {
       await openAnalyzer(page);
       await useTheme(page, theme);
       const themeSwitch = page.getByRole('switch', { name: 'Night theme' });
 
       const hold = await holdWorker(page, 8000);
-      await page.getByRole('button', { name: 'Healthy · PASS' }).click();
-      const status = page.getByTestId('busy-single');
+      await page.getByRole('button', { name: 'All passed' }).click();
+      const status = page.getByTestId('busy-report');
       await expect(status).toHaveText('Analyzing…');
       await expect(status).toBeVisible();
       await expect(page.getByRole('status').filter({ hasText: 'Analyzing…' })).toHaveCount(1);
-      await expect(page.getByTestId('single-host')).toHaveClass(/is-busy/);
-      await expect(page.getByTestId('single-results')).toHaveAttribute('aria-busy', 'true');
-      await expect.poll(() => spinnerAnimation(page, 'busy-single')).toBe('busy-spin');
-      // The previous verdict stays on screen, dimmed (desaturated; see styles.css).
+      await expect(page.getByTestId('report-host')).toHaveClass(/is-busy/);
+      await expect(page.getByTestId('report-view')).toHaveAttribute('aria-busy', 'true');
+      await expect.poll(() => spinnerAnimation(page, 'busy-report')).toBe('busy-spin');
+      // The previous verdict stays on screen, without colour (see app.css).
       await expect(page.getByTestId('verdict-badge')).toHaveText('FAIL');
-      await expect(page.getByTestId('single-results')).toHaveCSS('filter', 'grayscale(1)');
+      await expect(page.getByTestId('report-view')).toHaveCSS('filter', 'grayscale(1)');
       // Nothing blocks the page: the theme switch still reacts.
       await themeSwitch.click();
       await themeSwitch.click();
@@ -151,27 +135,26 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
       await hold.done;
       await expect(page.getByTestId('verdict-badge')).toHaveText('PASS');
       await expect(status).toHaveText('');
-      await expect(page.getByTestId('single-host')).not.toHaveClass(/is-busy/);
-      await expect(page.getByTestId('single-results')).toHaveCSS('filter', 'none');
+      await expect(page.getByTestId('report-host')).not.toHaveClass(/is-busy/);
+      await expect(page.getByTestId('report-view')).toHaveCSS('filter', 'none');
     });
   }
 
-  test('Compare shows it while the pair is judged', async ({ page }) => {
+  test('a comparison shows it, and the Changes view stays open', async ({ page }) => {
     await openAnalyzer(page);
-    await page.getByRole('tab', { name: 'Compare runs (baseline vs PR)' }).click();
+    await openReport(page, path.join(REPORTS_DIR, 'compare-pr.json'), 'compare-pr.json');
+    await showView(page, 'Changes');
     const hold = await holdWorker(page, 1500);
-    await page.getByRole('button', { name: 'Load sample pair' }).click();
-    await expect(page.getByTestId('busy-compare')).toHaveText('Analyzing…');
-    await expect(page.getByTestId('compare-area')).toHaveAttribute('aria-busy', 'true');
+    await chooseFile(page, 'Choose the other report', path.join(REPORTS_DIR, 'compare-baseline.json'));
+    await expect(page.getByTestId('busy-report')).toHaveText('Analyzing…');
     await hold.done;
-    await expect(page.getByTestId('compare-badge')).toHaveText('WARN');
-    await expect(page.getByTestId('busy-compare')).toHaveText('');
-    await expect(page.getByTestId('compare-host')).not.toHaveClass(/is-busy/);
+    await expect(page.getByTestId('change-list')).toBeVisible();
+    await expect(page.getByTestId('busy-report')).toHaveText('');
   });
 
   test('Spec Scan shows it while the spec is scanned', async ({ page }) => {
     await openAnalyzer(page);
-    await page.getByRole('tab', { name: 'Spec Scan (Lite)' }).click();
+    await page.getByRole('link', { name: 'Spec Scan' }).click();
     const hold = await holdWorker(page, 1500);
     await page.getByRole('button', { name: 'Load problematic spec' }).click();
     await expect(page.getByTestId('busy-spec')).toHaveText('Analyzing…');
@@ -184,6 +167,7 @@ test.describe('busy indicator', { tag: '@busy' }, () => {
 
   test('policy import shows it while the file is checked, and an error hides it too', async ({ page }) => {
     await openAnalyzer(page);
+    await page.getByRole('button', { name: 'Default policy' }).click();
     const policy = { name: 'team.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 1, warnOn: { retriedShare: 0.5 } })) };
     const hold = await holdWorker(page, 1500);
     await chooseFile(page, 'Import', policy);
@@ -211,9 +195,9 @@ test.describe('busy indicator with reduced motion', { tag: '@busy' }, () => {
   test('pulses instead of spinning', async ({ page }) => {
     await openAnalyzer(page);
     const hold = await holdWorker(page, 1500);
-    await page.getByRole('button', { name: 'Slow · WARN' }).click();
-    await expect(page.getByTestId('busy-single')).toHaveText('Analyzing…');
-    await expect.poll(() => spinnerAnimation(page, 'busy-single')).toBe('busy-pulse');
+    await page.getByRole('button', { name: 'Slow pages' }).click();
+    await expect(page.getByTestId('busy-report')).toHaveText('Analyzing…');
+    await expect.poll(() => spinnerAnimation(page, 'busy-report')).toBe('busy-pulse');
     await hold.done;
     await expect(page.getByTestId('verdict-badge')).toHaveText('WARN');
   });

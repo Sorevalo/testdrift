@@ -6,5 +6,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mjs", "eslint.config.js", "vitest.config.mjs", "apps/web/vite.config.mjs"]
+  "include": ["scripts/**/*.mjs", "eslint.config.js", "vitest.config.mjs", "apps/*/vite.config.mjs"]
 }

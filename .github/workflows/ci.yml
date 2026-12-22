@@ -53,11 +53,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
-
+      # Before the tests: those of the CLI write reports with the built viewer.
       - name: Build
         run: npm run build
+
+      - name: Test
+        run: npm test
 
       # The same command Cloudflare Pages runs (core first, then apps/web).
       - name: Build the web app

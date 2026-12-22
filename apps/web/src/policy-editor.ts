@@ -1,27 +1,29 @@
-// The policy editor. It starts from the built-in default, which the Worker
+// The policy panel. It starts from the built-in default, which the Worker
 // sends from core, and every edit, import, and export is validated by core in
-// the Worker, so errors show the same message and JSON path as the CLI.
-// Only a valid policy is applied; nothing is stored, so a reload returns to
-// the default.
+// the Worker, so errors show the same message and JSON path as the CLI. Only
+// a valid policy is applied, at once and next to the open report; nothing is
+// stored, so a reload returns to the default.
 import type { Policy } from '@sorevalo/testdrift-core';
 import { busyIndicator } from './busy.js';
-import type { Send } from './client.js';
+import { Latest, type AnalyzerClient } from './client.js';
 import { byId } from './dom.js';
+import { renderError } from './error-box.js';
 import { downloadText, wireFilePicker } from './files.js';
 import { POLICY_FIELDS, fieldForPath, inputText, parseInput, policyJson, valuesFromPolicy, type FieldValue } from './policy-form.js';
-import type { ErrorView, PolicyInput, WorkerResponse } from './protocol.js';
-import { renderError } from './render.js';
+import type { ErrorView, PolicyInput } from './protocol.js';
 
 export const POLICY_FILE_NAME = 'testdrift.policy.json';
 
-/** What the latest policy request was for. */
+/** What a policy request is for. */
 type Action = { readonly kind: 'init' | 'reset' | 'edit' | 'export' } | { readonly kind: 'import'; readonly name: string };
 
 export class PolicyEditor {
-  readonly #send: Send;
+  readonly #client: AnalyzerClient;
   readonly #onChange: () => void;
+  readonly #latest = new Latest();
+  readonly #panel = byId('policy-panel', HTMLDialogElement);
   readonly #inputs = new Map(POLICY_FIELDS.map((field) => [field.inputId, byId(field.inputId, HTMLInputElement)]));
-  readonly #fieldsets = [...byId('policy-card', HTMLElement).querySelectorAll('fieldset')];
+  readonly #fieldsets = [...this.#panel.querySelectorAll('fieldset')];
   readonly #buttons = ['import-policy', 'export-policy', 'reset-policy'].map((id) => byId(id, HTMLButtonElement));
   readonly #source = byId('policy-source', HTMLElement);
   readonly #errorBox = byId('error-policy', HTMLElement);
@@ -32,50 +34,65 @@ export class PolicyEditor {
     status: byId('busy-policy', HTMLElement),
   });
   readonly #values = new Map<string, FieldValue>();
-  #action: Action = { kind: 'init' };
-  /** The applied policy as JSON; null until the default arrived (analyses then use the default). */
+  /** The applied policy as JSON; null until the default arrived (reports are then judged with the default). */
   #appliedText: string | null = null;
   #defaultText: string | null = null;
   #imported: { readonly name: string; readonly text: string } | null = null;
 
-  constructor(send: Send, onChange: () => void) {
-    this.#send = send;
+  constructor(client: AnalyzerClient, onChange: () => void) {
+    this.#client = client;
     this.#onChange = onChange;
     for (const field of POLICY_FIELDS) {
       const input = this.#input(field.inputId);
       const update = (): void => {
         this.#values.set(field.inputId, field.kind === 'boolean' ? input.checked : parseInput(field, input.value));
-        this.#request({ kind: 'edit' }, { kind: 'text', text: policyJson(this.#values) });
+        void this.#request({ kind: 'edit' }, { kind: 'text', text: policyJson(this.#values) });
       };
       input.addEventListener(field.kind === 'boolean' ? 'change' : 'input', update);
     }
-    wireFilePicker(byId('import-policy', HTMLButtonElement), byId('file-policy', HTMLInputElement), (file) => {
-      this.#request({ kind: 'import', name: file.name }, { kind: 'file', file });
+    wireFilePicker(byId('import-policy', HTMLButtonElement), byId('file-policy', HTMLInputElement), ([picked]) => {
+      if (picked !== undefined) void this.#request({ kind: 'import', name: picked.file.name }, { kind: 'file', file: picked.file });
     });
     byId('export-policy', HTMLButtonElement).addEventListener('click', () => {
-      this.#request({ kind: 'export' }, { kind: 'text', text: policyJson(this.#values) });
+      void this.#request({ kind: 'export' }, { kind: 'text', text: policyJson(this.#values) });
     });
     byId('reset-policy', HTMLButtonElement).addEventListener('click', () => {
-      this.#request({ kind: 'reset' }, { kind: 'default' });
+      void this.#request({ kind: 'reset' }, { kind: 'default' });
     });
-    this.#request({ kind: 'init' }, { kind: 'default' });
+    byId('close-policy', HTMLButtonElement).addEventListener('click', () => {
+      this.close();
+    });
+    this.#panel.addEventListener('keydown', (event) => {
+      // The panel does not block the page, so the browser leaves Escape to us.
+      if (event.key === 'Escape') this.close();
+    });
+    void this.#request({ kind: 'init' }, { kind: 'default' });
   }
 
-  /** Policy JSON for analyses: the last valid policy, or null for the built-in default. */
+  /** Policy JSON for the report: the last valid policy, or null for the built-in default. */
   get policyText(): string | null {
     return this.#appliedText;
   }
 
-  handle(response: WorkerResponse): void {
-    const action = this.#action;
-    this.#busy.stop();
-    if (response.type === 'error') {
-      this.#showError(action, response.error);
-      return;
-    }
-    if (response.type !== 'policy') return;
-    this.#apply(action, response.policy);
-    if (action.kind === 'export') downloadText(POLICY_FILE_NAME, response.fileText);
+  /** The policy in two words, for the button that opens the panel. */
+  get name(): string {
+    const text = this.#appliedText;
+    if (text === null || text === this.#defaultText) return 'Default policy';
+    return this.#imported?.text === text ? this.#imported.name : 'Edited policy';
+  }
+
+  open(): void {
+    if (this.#panel.open) return;
+    this.#panel.show();
+    document.body.classList.add('has-panel');
+    byId('close-policy', HTMLButtonElement).focus();
+  }
+
+  close(): void {
+    this.#panel.close();
+    document.body.classList.remove('has-panel');
+    // The button is rebuilt with every report, so it is looked up again.
+    document.getElementById('open-policy')?.focus();
   }
 
   #input(inputId: string): HTMLInputElement {
@@ -84,11 +101,19 @@ export class PolicyEditor {
     return input;
   }
 
-  #request(action: Action, input: PolicyInput): void {
-    this.#action = action;
+  async #request(action: Action, input: PolicyInput): Promise<void> {
     if (action.kind === 'import') this.#busy.start();
     else this.#busy.stop();
-    this.#send((requestId) => ({ type: 'policy', requestId, input }));
+    const response = await this.#latest.take(this.#client.call((requestId) => ({ type: 'policy', requestId, input })));
+    if (response === null) return;
+    this.#busy.stop();
+    if (response.type === 'error') {
+      this.#showError(action, response.error);
+      return;
+    }
+    if (response.type !== 'policy') return;
+    this.#apply(action, response.policy);
+    if (action.kind === 'export') downloadText(POLICY_FILE_NAME, response.fileText);
   }
 
   #apply(action: Action, policy: Policy): void {
@@ -105,7 +130,7 @@ export class PolicyEditor {
     renderError(this.#errorBox, null);
     this.#markInvalid(null);
     this.#source.textContent = this.#describe(text);
-    // The first analyses already used the default, so only later changes re-run them.
+    // The first report was already judged with the default, so only later changes judge it again.
     if (action.kind !== 'init' && text !== previous) this.#onChange();
   }
 
@@ -132,8 +157,8 @@ export class PolicyEditor {
       renderError(this.#errorBox, error, 'Could not import this policy.', 'The current policy is unchanged.');
       return;
     }
-    renderError(this.#errorBox, error, 'Policy not applied.', 'The verdicts still use the last valid policy.');
-    this.#markInvalid(fieldForPath(error.path)?.inputId ?? null);
+    renderError(this.#errorBox, error, 'Policy not applied.', 'The verdict still uses the last valid policy.');
+    this.#markInvalid(error.path === null ? null : (fieldForPath(error.path)?.inputId ?? null));
   }
 
   /** Marks the input a policy error points at, so it is announced and outlined. */

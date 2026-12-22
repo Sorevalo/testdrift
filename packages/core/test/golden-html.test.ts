@@ -113,8 +113,13 @@ describe.each(Object.entries(GOLDEN))('HTML fixture %s under the default policy'
   it('matches its JSON twin: verdict, rules, and tests (slots aside)', () => {
     expect(json.current.run.format).toBe('json');
     expect(html.evaluation).toEqual(json.evaluation);
-    const jsonTests = byId(json.current.run.tests).map((test) => ({ ...test, attempts: test.attempts.map((attempt) => ({ ...attempt, parallelIndex: null })) }));
-    expect(byId(html.current.run.tests)).toEqual(jsonTests);
+    // The sanitizer sets every attempt of an HTML fixture to the epoch, and only JSON errors carry a location.
+    const comparable = (tests: readonly TestCase[]) =>
+      byId(tests).map((test) => ({
+        ...test,
+        attempts: test.attempts.map((attempt) => ({ ...attempt, parallelIndex: null, startMs: null, errors: attempt.errors.map((error) => error.message) })),
+      }));
+    expect(comparable(html.current.run.tests)).toEqual(comparable(json.current.run.tests));
     expect(html.current.run.stats).toEqual({ ...json.current.run.stats, startTime: null });
   });
 

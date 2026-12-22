@@ -1,0 +1,15 @@
+{
+  "name": "testdrift-report-viewer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The TestDrift report: the interface shared by the generated HTML report and the web app. Plain TypeScript and CSS, no dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p src && tsc -p test",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@sorevalo/testdrift-core": "0.3.0"
+  }
+}

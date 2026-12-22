@@ -1,102 +1,38 @@
-// Main-thread logic that needs no DOM (filters, tab keys, message guards,
-// request tracking, policy fields) and static checks of the page markup,
-// including the static pages (Terms, Privacy, 404).
+// Main-thread logic that needs no DOM (message guards, the Worker client,
+// policy fields, addresses) and static checks of the page markup, including
+// the static pages (Terms, Privacy, 404).
 import { readFileSync } from 'node:fs';
 import { DEFAULT_POLICY, parsePolicy, type Policy } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
-import { RequestTracker } from '../src/client.js';
-import { MAX_TABLE_ROWS, filterRows, isDiagnosticsFilter } from '../src/diagnostics.js';
+import { AnalyzerClient, Latest, type WorkerPort } from '../src/client.js';
+import { viewOf } from '../src/navigation.js';
 import { POLICY_FIELDS, fieldForPath, inputText, parseInput, policyJson, valuesFromPolicy } from '../src/policy-form.js';
-import { SINGLE_SAMPLES, isWorkerRequest, isWorkerResponse, type TestRow } from '../src/protocol.js';
-import { nextTabIndex } from '../src/tabs.js';
-
-function row(id: string, overrides: Partial<TestRow> = {}): TestRow {
-  return {
-    id,
-    title: id,
-    file: 'a.spec.ts',
-    projectName: 'chromium',
-    status: 'passed',
-    tags: [],
-    latencyMs: 100,
-    latencyText: '100 ms',
-    attempts: 1,
-    parallelIndex: 0,
-    workerIndex: 0,
-    flakyInRun: false,
-    skippedWithoutReason: false,
-    detail: 'OK',
-    ...overrides,
-  };
-}
-
-describe('diagnostics filters', () => {
-  const rows = [
-    row('a', { latencyMs: 300 }),
-    row('b', { status: 'failed', latencyMs: 900 }),
-    row('c', { status: 'flaky', flakyInRun: true, attempts: 2 }),
-    row('d', { status: 'skipped', latencyMs: null, skippedWithoutReason: true }),
-    row('e', { status: 'skipped', latencyMs: null }),
-    row('f', { latencyMs: 900 }),
-  ];
-
-  it('selects rows by status and keeps the canonical order', () => {
-    expect(filterRows(rows, 'all').map((r) => r.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
-    expect(filterRows(rows, 'failed').map((r) => r.id)).toEqual(['b']);
-    expect(filterRows(rows, 'flaky').map((r) => r.id)).toEqual(['c']);
-    expect(filterRows(rows, 'skip-unreasoned').map((r) => r.id)).toEqual(['d']);
-  });
-
-  it('sorts executed tests slowest first, ties by identity', () => {
-    expect(filterRows(rows, 'slow').map((r) => r.id)).toEqual(['b', 'f', 'a', 'c']);
-  });
-
-  it('never mutates the input', () => {
-    const before = rows.map((r) => r.id);
-    filterRows(rows, 'slow');
-    expect(rows.map((r) => r.id)).toEqual(before);
-  });
-
-  it('knows its filter names', () => {
-    expect(isDiagnosticsFilter('slow')).toBe(true);
-    expect(isDiagnosticsFilter('__proto__')).toBe(false);
-    expect(MAX_TABLE_ROWS).toBeGreaterThan(0);
-  });
-});
-
-describe('tab keys', () => {
-  it('moves with arrows, wraps, and jumps with Home and End', () => {
-    expect(nextTabIndex('ArrowRight', 0, 3)).toBe(1);
-    expect(nextTabIndex('ArrowRight', 2, 3)).toBe(0);
-    expect(nextTabIndex('ArrowLeft', 0, 3)).toBe(2);
-    expect(nextTabIndex('Home', 2, 3)).toBe(0);
-    expect(nextTabIndex('End', 0, 3)).toBe(2);
-    expect(nextTabIndex('Enter', 0, 3)).toBeNull();
-  });
-});
+import { SAMPLE_NAMES, isWorkerRequest, isWorkerResponse, type WorkerRequest } from '../src/protocol.js';
 
 describe('message guards', () => {
-  const file = { name: 'a.json', size: 1, text: () => Promise.resolve('') };
+  const files = [{ path: 'a.json', file: new File(['{}'], 'a.json') }];
 
   it('accept well-formed requests only', () => {
-    expect(isWorkerRequest({ type: 'analyze', requestId: 1, report: { kind: 'sample', sample: 'flaky' }, policyText: null })).toBe(true);
-    expect(isWorkerRequest({ type: 'analyze', requestId: 1, report: { kind: 'file', file }, policyText: '{}' })).toBe(true);
-    expect(isWorkerRequest({ type: 'analyze', requestId: 1, report: { kind: 'sample', sample: 'constructor' }, policyText: null })).toBe(false);
-    expect(isWorkerRequest({ type: 'analyze', requestId: 1, report: { kind: 'file', file: 'a.json' }, policyText: null })).toBe(false);
-    expect(isWorkerRequest({ type: 'analyze', requestId: 1, report: { kind: 'sample', sample: 'flaky' } })).toBe(false);
-    expect(
-      isWorkerRequest({
-        type: 'compare',
-        requestId: 1,
-        baseline: { kind: 'sample', sample: 'compare-baseline' },
-        current: { kind: 'file', file },
-        policyText: null,
-      }),
-    ).toBe(true);
-    expect(isWorkerRequest({ type: 'compare', requestId: 1, baseline: { kind: 'sample', sample: 'flaky' }, policyText: null })).toBe(false);
+    const base = { requestId: 1, policyText: null };
+    expect(isWorkerRequest({ ...base, type: 'open', input: { kind: 'sample', sample: 'broken' } })).toBe(true);
+    expect(isWorkerRequest({ ...base, type: 'open', input: { kind: 'files', files }, policyText: '{}' })).toBe(true);
+    expect(isWorkerRequest({ ...base, type: 'open', input: { kind: 'sample', sample: 'constructor' } })).toBe(false);
+    expect(isWorkerRequest({ ...base, type: 'open', input: { kind: 'files', files: [{ path: 'a.json', file: 'a.json' }] } })).toBe(false);
+    expect(isWorkerRequest({ ...base, type: 'open', input: null })).toBe(false);
+    expect(isWorkerRequest({ requestId: 1, type: 'open', input: { kind: 'files', files } })).toBe(false);
+    expect(isWorkerRequest({ ...base, type: 'baseline', input: null })).toBe(true);
+    expect(isWorkerRequest({ ...base, type: 'baseline', input: { kind: 'files', files } })).toBe(true);
+    expect(isWorkerRequest({ ...base, type: 'baseline' })).toBe(false);
+    expect(isWorkerRequest({ ...base, type: 'history', input: { kind: 'files', files } })).toBe(true);
+    expect(isWorkerRequest({ ...base, type: 'judge' })).toBe(true);
+    expect(isWorkerRequest({ requestId: 1, type: 'judge' })).toBe(false);
+    expect(isWorkerRequest({ type: 'details', requestId: 1, report: 1, test: 0 })).toBe(true);
+    expect(isWorkerRequest({ type: 'details', requestId: 1, report: 1 })).toBe(false);
+    expect(isWorkerRequest({ type: 'attachment', requestId: 1, report: 1, test: 0, path: 'data/a.png' })).toBe(true);
+    expect(isWorkerRequest({ type: 'attachment', requestId: 1, report: 1, test: 0 })).toBe(false);
     expect(isWorkerRequest({ type: 'policy', requestId: 1, input: { kind: 'default' } })).toBe(true);
     expect(isWorkerRequest({ type: 'policy', requestId: 1, input: { kind: 'text', text: '{}' } })).toBe(true);
-    expect(isWorkerRequest({ type: 'policy', requestId: 1, input: { kind: 'file', file } })).toBe(true);
+    expect(isWorkerRequest({ type: 'policy', requestId: 1, input: { kind: 'file', file: files[0]?.file } })).toBe(true);
     expect(isWorkerRequest({ type: 'policy', requestId: 1, input: { kind: 'text', text: 1 } })).toBe(false);
     expect(isWorkerRequest({ type: 'scan-spec', requestId: 1, source: 'test()' })).toBe(true);
     expect(isWorkerRequest({ type: 'scan-spec', requestId: 1 })).toBe(false);
@@ -106,9 +42,13 @@ describe('message guards', () => {
 
   it('accept well-formed responses only', () => {
     expect(isWorkerResponse({ type: 'error', requestId: 1, error: {} })).toBe(true);
-    expect(isWorkerResponse({ type: 'analysis', requestId: '1', source: {}, view: {} })).toBe(false);
-    expect(isWorkerResponse({ type: 'comparison', requestId: 1, baseline: {}, current: {}, view: {} })).toBe(true);
-    expect(isWorkerResponse({ type: 'comparison', requestId: 1, baseline: {}, view: {} })).toBe(false);
+    expect(isWorkerResponse({ type: 'report', requestId: 1, report: 1, model: {}, sources: {} })).toBe(true);
+    expect(isWorkerResponse({ type: 'report', requestId: '1', report: 1, model: {}, sources: {} })).toBe(false);
+    expect(isWorkerResponse({ type: 'report', requestId: 1, model: {}, sources: {} })).toBe(false);
+    expect(isWorkerResponse({ type: 'details', requestId: 1, details: {} })).toBe(true);
+    expect(isWorkerResponse({ type: 'attachment', requestId: 1, file: null })).toBe(true);
+    expect(isWorkerResponse({ type: 'attachment', requestId: 1, file: new Blob([]) })).toBe(true);
+    expect(isWorkerResponse({ type: 'attachment', requestId: 1, file: 'https://example.test/' })).toBe(false);
     expect(isWorkerResponse({ type: 'policy', requestId: 1, policy: {}, fileText: '{}' })).toBe(true);
     expect(isWorkerResponse({ type: 'policy', requestId: 1, policy: {} })).toBe(false);
     expect(isWorkerResponse({ type: 'spec-scan', requestId: 1, result: {} })).toBe(true);
@@ -116,19 +56,69 @@ describe('message guards', () => {
   });
 });
 
-describe('request tracking', () => {
-  it('delivers only the latest answer per channel, once', () => {
-    const tracker = new RequestTracker();
-    const first = tracker.start('single');
-    const policy = tracker.start('policy');
-    const second = tracker.start('single');
-    expect(tracker.isPending('single')).toBe(true);
-    expect(tracker.finish(first)).toBeNull();
-    expect(tracker.finish(second)).toBe('single');
-    expect(tracker.finish(second)).toBeNull();
-    expect(tracker.isPending('single')).toBe(false);
-    expect(tracker.finish(policy)).toBe('policy');
-    expect(tracker.finish(999)).toBeNull();
+describe('the Worker client', () => {
+  function fakeWorker() {
+    const sent: WorkerRequest[] = [];
+    let onMessage: (event: MessageEvent<unknown>) => void = () => undefined;
+    let onError: (event: Event) => void = () => undefined;
+    const port: WorkerPort = {
+      postMessage: (message) => sent.push(message),
+      addEventListener: (type: string, listener: unknown) => {
+        if (type === 'message') onMessage = listener as typeof onMessage;
+        else onError = listener as typeof onError;
+      },
+    };
+    return {
+      sent,
+      client: new AnalyzerClient(port),
+      answer: (data: unknown) => {
+        onMessage({ data } as MessageEvent<unknown>);
+      },
+      crash: () => {
+        onError(new Event('error'));
+      },
+    };
+  }
+  const scan = (requestId: number): WorkerRequest => ({ type: 'scan-spec', requestId, source: '' });
+
+  it('gives every request its own answer, in whatever order they arrive', async () => {
+    const { client, sent, answer } = fakeWorker();
+    const first = client.call(scan);
+    const second = client.call(scan);
+    const [one, two] = sent.map((request) => request.requestId);
+    answer({ type: 'spec-scan', requestId: two, result: { at: 2 } });
+    answer({ type: 'nonsense', requestId: one });
+    answer({ type: 'spec-scan', requestId: one, result: { at: 1 } });
+    answer({ type: 'spec-scan', requestId: one, result: { at: 3 } });
+    expect(await first).toMatchObject({ result: { at: 1 } });
+    expect(await second).toMatchObject({ result: { at: 2 } });
+  });
+
+  it('answers everything with an error once the Worker has stopped', async () => {
+    const { client, sent, crash } = fakeWorker();
+    const waiting = client.call(scan);
+    crash();
+    const message = 'The analyzer stopped unexpectedly. Reload the page and try again.';
+    expect(await waiting).toMatchObject({ type: 'error', error: { kind: 'internal', message } });
+    expect(await client.call(scan)).toMatchObject({ type: 'error', error: { message } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps only the newest of several answers', async () => {
+    const latest = new Latest();
+    let finishSlow: (value: string) => void = () => undefined;
+    const slow = latest.take(new Promise<string>((resolve) => (finishSlow = resolve)));
+    const fast = latest.take(Promise.resolve('fast'));
+    expect(await fast).toBe('fast');
+    finishSlow('slow');
+    expect(await slow).toBeNull();
+  });
+});
+
+describe('addresses', () => {
+  it('tell Spec Scan from the views of a report', () => {
+    expect(['#/spec-scan', '#spec-scan', '#/spec-scan?x=1'].map(viewOf)).toEqual(['spec-scan', 'spec-scan', 'spec-scan']);
+    expect(['', '#/overview', '#/tests?q=spec-scan', '#/spec-scanner'].map(viewOf)).toEqual(['report', 'report', 'report', 'report']);
   });
 });
 
@@ -189,6 +179,7 @@ describe('policy fields', () => {
 
 describe('index.html', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const words = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 
   it('defaults to Night with the theme switch on', () => {
     expect(html).toMatch(/<html lang="en" data-theme="dark">/);
@@ -206,37 +197,40 @@ describe('index.html', () => {
     expect(html).toMatch(/<img src="\/favicon.svg"/);
   });
 
-  it('offers comparing a PR with its baseline in the hero', () => {
-    const hero = /<section class="hero">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
-    expect(hero.replace(/\s+/g, ' ')).toContain('Drop a Playwright JSON or HTML report, or two to compare a PR with its baseline, and get a PASS / WARN / FAIL verdict');
-    expect(hero).toMatch(/<br \/>\s*Nothing is uploaded: this page cannot make network requests\./);
+  it('says first what to do, what TestDrift is, and that nothing leaves the page', () => {
+    expect(words).toContain(
+      'Open a Playwright report. See what to fix. TestDrift is a report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky tests, and gives a PASS / WARN / FAIL verdict with the rules behind it. Nothing is uploaded: this page cannot make network requests.',
+    );
+    // What a search engine shows.
+    expect(html).toMatch(/<meta\s+name="description"\s+content="Playwright report viewer: [^"]* PASS \/ WARN \/ FAIL verdict\. Runs locally, nothing is uploaded\."/);
+    expect(words).toContain('The playwright-report folder, its index.html, a JSON report, or the ZIP file from your CI.');
   });
 
-  it('accepts JSON and HTML reports in every report input, and only JSON for a policy', () => {
-    const acceptOf = (id: string): string | undefined => new RegExp(`<input id="${id}" type="file" accept="([^"]*)"`).exec(html)?.[1];
-    for (const id of ['file-single', 'file-base', 'file-curr']) expect(acceptOf(id)).toBe('.json,application/json,.html,text/html');
-    expect(acceptOf('file-policy')).toBe('.json,application/json');
+  it('accepts every form of a report in every report input, and only JSON for a policy', () => {
+    const inputOf = (id: string): string => new RegExp(`<input id="${id}" type="file"[^>]*>`).exec(html)?.[0] ?? '';
+    for (const id of ['file-report', 'file-baseline', 'file-history']) {
+      expect(inputOf(id)).toContain('accept=".html,.htm,.json,.zip,text/html,application/json,application/zip" multiple');
+    }
+    expect(inputOf('folder-report')).toContain('webkitdirectory');
+    expect(inputOf('file-policy')).toContain('accept=".json,application/json"');
   });
 
-  it('names both report formats and calls no report input JSON-only', () => {
-    expect(html).toMatch(/<meta\s+name="description"\s+content="Drop a Playwright JSON or HTML report and get/);
-    expect(html).toContain("<p>Generated with <code>--reporter=json</code>, or the HTML report's <code>index.html</code></p>");
-    expect(html).not.toMatch(/Playwright JSON report|Choose (?:baseline |PR )?JSON/);
+  it('shows how to use it on every run, with commands that copy exactly what they show', () => {
+    const commands = [...html.matchAll(/<div class="command"><code>([^<]+)<\/code><button type="button" class="command-copy" data-copy="([^"]+)"/g)];
+    expect(commands.map(([, shown]) => shown)).toEqual(["reporter: [['testdrift/reporter']]", 'npx testdrift report', 'npx testdrift check']);
+    for (const [, shown, copied] of commands) expect(copied).toBe(shown);
   });
 
   it('has a labelled input for every policy field and no default-policy placeholder', () => {
     for (const field of POLICY_FIELDS) {
       const type = field.kind === 'boolean' ? 'checkbox' : 'number';
-      expect(html).toMatch(new RegExp(`<label for="${field.inputId}">[^<]+</label\\s*><input id="${field.inputId}"[^>]* type="${type}"`));
+      expect(html).toMatch(new RegExp(`<label for="${field.inputId}">[^<]+</label\\s*>\\s*<input id="${field.inputId}"[^>]* type="${type}"`));
     }
-    expect(html).not.toContain('Judged with the built-in default policy');
     expect([...html.matchAll(/<fieldset class="field-group" disabled>/g)]).toHaveLength(5);
   });
 
-  it('offers the single-run samples and a policy slot in the Single and Compare tabs', () => {
-    expect([...html.matchAll(/data-sample="([^"]+)"/g)].map((match) => match[1])).toEqual([...SINGLE_SAMPLES]);
-    expect([...html.matchAll(/data-policy-slot/g)]).toHaveLength(2);
-    expect(html).toMatch(/<section id="panel-compare"[\s\S]*data-policy-slot[\s\S]*<\/section>/);
+  it('offers every bundled example', () => {
+    expect([...html.matchAll(/data-sample="([^"]+)"/g)].map((match) => match[1])).toEqual([...SAMPLE_NAMES]);
   });
 
   it('labels Spec Scan as heuristic and names the ESLint plugin as authoritative', () => {

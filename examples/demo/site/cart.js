@@ -6,6 +6,9 @@ const CODES = new Map([['SAVE10', 10]]);
 /** In fixture mode, `?stale=1` simulates a stale price cache: the total ignores the discount. */
 const stale = new URLSearchParams(window.location.search).get('stale') === '1';
 
+/** In fixture mode, `?overlay=1` shows a banner that covers the page on small screens. */
+byId('banner', HTMLElement).hidden = new URLSearchParams(window.location.search).get('overlay') !== '1';
+
 /** @type {Map<string, number>} product id -> quantity */
 const quantities = new Map();
 let discountPercent = 0;

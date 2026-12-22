@@ -1,27 +1,50 @@
 # @sorevalo/testdrift-core
 
-Shared engine of [TestDrift](https://github.com/Sorevalo/testdrift): Playwright report parsing (JSON and HTML reports), metrics, policy evaluation, run comparison, and Markdown rendering.
+Shared engine of [TestDrift](https://github.com/Sorevalo/testdrift): Playwright report parsing (JSON and HTML reports), metrics, policy evaluation, run comparison, failure grouping, history, Markdown rendering, and the model behind the report viewer.
 
 - Pure TypeScript (ES2023), ESM only.
 - No Node or browser APIs and no runtime dependencies, so the same code runs in the CLI and in a browser Web Worker.
 - Deterministic: identical inputs produce byte-identical output.
 
-> **Status:** `0.x`. It is the engine of the [`testdrift`](https://www.npmjs.com/package/testdrift) CLI and the TestDrift web app; its API is not documented yet and may change before `1.0.0`.
+> **Status:** `0.x`. It is the engine of the [`testdrift`](https://www.npmjs.com/package/testdrift) CLI and the TestDrift web app; its API may change before `1.0.0`.
 
-## Playwright HTML report input (since `0.3.0`)
+## Usage
 
-`analyzeReports` also accepts the Playwright HTML report (`playwright-report/index.html`) for `reportText` and `baselineText`; the format is detected from the content. Only the data-block format of Playwright **1.65.1** is supported. The HTML report does not record parallel slots, so worker load and worker restarts are `null` for it.
+```js
+import { analyzeReports, buildReportModel } from '@sorevalo/testdrift-core';
 
-- `detectReportFormat(text): 'json' | 'html'` decides from the first significant character: text that does not start with `<` is JSON. It **throws** a `ParseError` (kind `container`) for a `<`-document that names Playwright's data block only in an unsupported form.
-- `parseReport(text, options?)` detects the format and parses either one; `parsePlaywrightHtmlReport(text, options?)` parses the HTML report only; `parsePlaywrightReport` stays JSON-only.
-- `MAX_HTML_REPORT_ENTRIES` (65 534) is the most archive entries accepted: `report.json` plus one per spec file.
-- `ParseError.kind` gains `'container'` (the data block or archive is unreadable or not in the supported layout). `ParseError.path` stays a JSON path inside one JSON document, starting at `$`; the new `ParseError.entry` names the HTML report entry it is in (`report.json` or `<fileId>.json`) and is `undefined` for JSON input and for container errors about the archive as a whole.
+const analysis = analyzeReports({ reportText, baselineText, policyText });
 
-**Breaking for TypeScript consumers in `0.3.0`** (allowed in `0.x`; JSON input values and output bytes do not change):
+analysis.evaluation.verdict; // 'PASS' | 'WARN' | 'FAIL'
+analysis.problems; // failures grouped by cause: { title, kind, failed, flaky }
+analysis.markdown; // the pull request summary
+buildReportModel(analysis, { title: 'Shop e2e' }); // everything the report viewer shows, as plain data
+```
 
-- `Attempt.parallelIndex` is `number | null`.
-- `RunMetrics.workerLoad` is `readonly WorkerLoad[] | null` and `RunMetrics.workerRestarts` is `number | null` (`null` only for HTML reports). The `renderJson` output keeps `formatVersion: 1` and writes `null` for them.
-- `PlaywrightRun.format: 'json' | 'html'` is a new required field, so code that builds `PlaywrightRun` objects itself must set it.
+`reportText` and `baselineText` are the text of a Playwright JSON report or of an HTML report's `index.html`; the format is detected from the content. Every problem with an input is a `ParseError` with its JSON path.
+
+| Function | What it does |
+|---|---|
+| `analyzeReports(input)` | Parse, measure, compare, judge, and render, in one call |
+| `analyzeRuns(run, baseline, policy)` | The same for runs that are parsed already |
+| `parseReport(text, options?)` | One report as a `PlaywrightRun`; `details: true` also reads steps, attachments, and console output |
+| `groupReports(runs)`, `mergeRuns(runs)` | Tell shards of one run from separate runs, and join them |
+| `buildReportModel`, `buildTestDetails` | The data of the report viewer, and of one test in it |
+| `addToHistory`, `mergeHistories`, `parseHistory`, `renderHistory`, `analyzeHistory` | Outcomes over several runs |
+| `rerunCommand(targets)` | A quoted `npx playwright test …` command |
+| `scanSpecLite(source)` | A line-based scan of a spec file; heuristic |
+
+## Changes for TypeScript consumers
+
+**In `0.4.0`** (allowed in `0.x`; the verdict and the metrics of a report do not change):
+
+- `renderMarkdown` needs `run` and `problems`, and its layout is new: problems first, numbers last.
+- `Analysis.problems` is new. `renderJson` writes `problems` and keeps `formatVersion: 1`.
+- `Attempt` has `startMs`, `errors`, and `details`; `TestCase` has `line`; `PlaywrightRun` has `info`. Code that builds these objects itself must set them.
+- `compareRuns` pairs tests by file, titles, and project instead of `spec.id`.
+- HTML reports of Playwright 1.58 and earlier are read as well.
+
+**In `0.3.0`:** `Attempt.parallelIndex`, `RunMetrics.workerLoad`, and `RunMetrics.workerRestarts` can be `null` (for HTML reports, which do not record parallel slots), `PlaywrightRun.format` is required, and `ParseError` gained the kind `'container'` and the property `entry` (the HTML report entry an error is in).
 
 ## License
 

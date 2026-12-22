@@ -15,8 +15,11 @@
  *   /terms.html), and resolves to a file in dist;
  * - the JavaScript contains none of the forbidden APIs, except entries in
  *   JS_ALLOW_LIST;
- * - size budgets: index.html <= 30 kB, all JS <= 45 kB gzip (Worker and
- *   samples included), all CSS <= 12 kB gzip, no file > 500 kB.
+ * - assets/ holds scripts and stylesheets only: a picture or a data file there
+ *   would be requested while somebody reads a report, and the site promises
+ *   that no request happens then;
+ * - size budgets: index.html <= 30 kB, all JS <= 150 kB gzip (Worker, report
+ *   viewer, and examples with their pictures included), all CSS <= 12 kB gzip, no file > 500 kB.
  *
  * Sizes use 1 kB = 1000 bytes, as Vite reports them; gzip uses zlib's default
  * level. Exits 1 when a check fails.
@@ -34,7 +37,7 @@ export const REQUIRED_FILES = Object.freeze(['_headers', 'index.html', 'terms.ht
 
 export const BUDGETS = Object.freeze({
   indexHtmlBytes: 30_000,
-  jsGzipBytes: 45_000,
+  jsGzipBytes: 150_000,
   cssGzipBytes: 12_000,
   fileBytes: 500_000,
 });
@@ -244,6 +247,16 @@ export function checkJs(name, code, allowList = JS_ALLOW_LIST) {
 }
 
 /**
+ * Allows only files that load with the page. Pictures of the bundled example
+ * are built into the Worker.
+ * @param {ReadonlySet<string>} files names of every file in dist
+ * @returns {string[]}
+ */
+export function checkAssets(files) {
+  return [...files].filter((name) => name.startsWith('assets/') && !/\.(?:js|css)$/.test(name)).map((name) => `${name}: only scripts and stylesheets may be in assets/, because nothing may be requested after the page has loaded`);
+}
+
+/**
  * Measures the files against the budgets.
  * @param {DistFile[]} files
  * @returns {{ problems: string[], sizes: { indexHtml: number, jsGzip: number, cssGzip: number, largest: DistFile | undefined } }}
@@ -287,6 +300,7 @@ export function verifyDist(files, { allowPlaceholders = false } = {}) {
     if (file.name.endsWith('.html')) problems.push(...checkHtml(file.name, text), ...checkLinks(file.name, text, names));
     if (file.name.endsWith('.js')) problems.push(...checkJs(file.name, text));
   }
+  problems.push(...checkAssets(names));
   const budgets = checkBudgets(files);
   problems.push(...budgets.problems);
   return { problems, sizes: budgets.sizes };

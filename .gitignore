@@ -1,8 +1,10 @@
 node_modules/
 dist/
+packages/cli/viewer/
 *.tsbuildinfo
 test-results/
 playwright-report/
+testdrift-report/
 blob-report/
 .wrangler/
 .env*

@@ -2,7 +2,7 @@
 
 TestDrift computes every metric from one Playwright report, plus an optional baseline report for comparisons. The report is the JSON report (`--reporter=json`) or the HTML report (`playwright-report/index.html`); see [Input formats](#input-formats). The definitions below are the contract: `@sorevalo/testdrift-core` implements them exactly, and each one has a golden test in `packages/core/test/`.
 
-A **test** is one spec in one project. Its identity is `spec.id` + `projectName` (in the HTML report: `testId` + `projectName`, the same value). An **attempt** is one entry of the test's `results` array; retries add attempts.
+A **test** is one spec in one project. Its identity within a run is `spec.id` + `projectName` (in the HTML report: `testId` + `projectName`). Between runs it is recognized by file, titles, and project; see [Comparing with a baseline](#comparing-with-a-baseline). An **attempt** is one entry of the test's `results` array; retries add attempts.
 
 ## Definitions
 
@@ -19,7 +19,7 @@ A **test** is one spec in one project. Its identity is `spec.id` + `projectName`
 | Flaky in this run | `test.status === 'flaky'`, or more than one attempt with the last one passed. A single report measures retries within one run only. |
 | Skipped without reason | A skipped test where no `skip` / `fixme` annotation on the test or its results has a non-empty trimmed description. |
 | Empty run | `executed === 0` (covers zero tests and all-skipped runs, each with its own message). |
-| Worker load | Sum of latency per `parallelIndex`. Valid for a single unmerged report only, because merged shards reuse indexes. JSON reports only: `null` for HTML reports, which do not record `parallelIndex`. |
+| Worker load | Sum of latency per `parallelIndex`. Valid for reports that Playwright did not merge, because its merged shards reuse indexes; reports that TestDrift joins itself keep the workers of each machine apart. JSON reports only: `null` for HTML reports, which do not record `parallelIndex`. |
 | Worker restarts | Attempts where `workerIndex > parallelIndex`. Playwright replaces a worker after a failing test, so this mostly mirrors failures. Labelled "worker restarts (usually after failures)"; informational only. JSON reports only: `null` for HTML reports, shown as "n/a (not recorded in HTML reports)". |
 | Paths | `\` normalized to `/` before grouping. |
 
@@ -96,7 +96,7 @@ Both trigger `failOn.emptyRun` under the default policy.
 
 ### Worker load
 
-Four executed tests whose last attempts ran in parallel slots 0, 1, 0, 1 with latencies 100, 250, 50, and 40 ms: slot 0 = 100 + 50 = **150 ms** over 2 tests, slot 1 = 250 + 40 = **290 ms** over 2 tests. Merged shard reports reuse slot numbers, so worker load is meaningful only for one unmerged report.
+Four executed tests whose last attempts ran in parallel slots 0, 1, 0, 1 with latencies 100, 250, 50, and 40 ms: slot 0 = 100 + 50 = **150 ms** over 2 tests, slot 1 = 250 + 40 = **290 ms** over 2 tests. Reports merged by Playwright reuse slot numbers, so worker load is not meaningful for them.
 
 ### Worker restarts
 
@@ -111,9 +111,9 @@ A test fails in worker 1 (slot 1), and its retry runs in a new worker 3 that too
 TestDrift reads two of Playwright's report formats and tells them apart by content, not by file name: a report whose first significant character is `<` and that holds Playwright's data block is an HTML report; everything else is read as JSON. A report and its baseline may use different formats, because test identities are the same in both.
 
 - **JSON report** (`--reporter=json`): every metric above.
-- **HTML report** (`playwright-report/index.html`, the default reporter of `npm init playwright`): TestDrift reads the data block that Playwright appends to `index.html` (a base64 ZIP archive with `report.json` and one entry per spec file). Only the format written by Playwright **1.65.1** is supported; an older or newer container is rejected with "This Playwright HTML report format is not supported (tested with Playwright 1.65.1). Use the JSON reporter: `--reporter=json`." The `data/` folder (attachments, traces) is not needed.
+- **HTML report** (`playwright-report/index.html`, the default reporter of `npm init playwright`): TestDrift reads the data block that Playwright appends to `index.html` (a base64 ZIP archive with `report.json` and one entry per spec file). Three containers are known: a `<template>` element (Playwright 1.60 and later), a `<script type="application/zip">` element (1.55 to 1.58), and an assignment in a script (1.54 and earlier). The first is tested with real reports of Playwright **1.65.1**, the older two with reports built after Playwright's source. Anything else is rejected with "This Playwright HTML report format is not supported (tested with Playwright 1.65.1). Use the JSON reporter: `--reporter=json`." No metric needs the `data/` folder (attachments, traces); the report viewer shows its files.
 
-For the same run, both formats give the same tests, statuses, durations, retries, annotations, and stats, so every metric and every policy rule has the same value, **except worker load and worker restarts**: the HTML report does not record `parallelIndex`, so both are `null` for an HTML report. The Markdown shows "n/a (not recorded in HTML reports)" in the worker-restarts row, and the JSON output (`--format json`) writes `"workerLoad": null` and `"workerRestarts": null`. The paired fixtures in `fixtures/reports-html/` check this for single runs, an empty run, an all-skipped run, a compare pair, and a merged (sharded) report.
+For the same run, both formats give the same tests, statuses, durations, retries, annotations, errors, and stats, so every metric, every problem, and every policy rule has the same value, **except worker load and worker restarts**: the HTML report does not record `parallelIndex`, so both are `null` for an HTML report. The Markdown shows "n/a (not recorded in HTML reports)" in the worker-restarts row, and the JSON output (`--format json`) writes `"workerLoad": null` and `"workerRestarts": null`. The paired fixtures in `fixtures/reports-html/` check this for single runs, an empty run, an all-skipped run, a compare pair, and a merged (sharded) report.
 
 ### Known differences between the two reporters
 
@@ -134,11 +134,59 @@ Tags carry a leading `@` in the HTML report (`@smoke`) and none in the JSON repo
 
 ## Comparing with a baseline
 
-With `--baseline`, tests are paired by identity (`spec.id` + `projectName`):
+With `--baseline`, tests are paired by **file, titles, and project** (empty describe titles are left out; repeated tests are paired in order). `spec.id` is not used: Playwright's JSON reporter gives a test the id it has in the first project of that run, while the HTML reporter gives every project its own, so two formats, or two runs with different projects, disagree about the id of one test. A renamed or moved test is a removed and an added one.
 
 - **New failures**: tests that fail now and were absent from the baseline or not failed there. A test that failed in both runs is not new.
 - **New flaky**: tests flaky in this run that were absent from the baseline or not flaky there.
 - **P95 regression**: triggers only when both P95 values are known (not n/a) and the increase exceeds **both** `p95RegressionMinMs` and `p95RegressionPct`. With the defaults (1,000 ms and 20 %), a P95 going from 5,000 to 6,000 ms does not trigger (+1,000 ms and +20 % are not above the limits); 5,000 to 6,001 ms does.
+
+## Problems
+
+Failed tests are grouped by cause. A failed test is described by its last attempt that has an error, a flaky one by its first failed attempt. From the error text TestDrift takes the matcher or action, the locator, and the expected and received values, and writes them as one line:
+
+`getByTestId('total') toHaveText: expected "30.60", received "34.00"`
+
+Two tests are the same problem when the parts that name the cause are equal:
+
+| Kind of failure | Parts that name the cause |
+|---|---|
+| Assertion | Matcher, custom message, locator, expected value; without a locator and a message, the failing line of code |
+| Element not found, ambiguous locator | Locator |
+| Element not ready (hidden, disabled, covered, moving) | Locator and the reason |
+| Screenshot or snapshot | Matcher and the name of the snapshot |
+| Network | Error code and origin |
+| Timeout | Action and locator |
+| Everything else | First line of the error, and the failing line of code |
+
+The received value is shown but does not count, because it often differs from test to test. Before the comparison, what changes from run to run is masked: numbers, dates and times, UUIDs, and long hexadecimal ids. The rule is a heuristic: it can join two causes that look the same, and split one cause that shows itself in several ways. Problems never influence the verdict.
+
+## Time
+
+Informational; no policy rule depends on it.
+
+| Value | Definition |
+|---|---|
+| Retries | Duration of every attempt except the last one of each test. |
+| Fixed waits | Duration of the steps "Wait for timeout" (`page.waitForTimeout()`), counted once per nesting. Only HTML reports and the TestDrift reporter record Playwright's own steps; otherwise the value is absent, not 0. |
+| Lanes | Attempts that overlap in time are in different lanes. Lanes are the parallel slots when the report records them; otherwise a worker's attempts stay together and a replacement worker takes over a free lane. |
+| Busy | Sum of all attempts divided by lanes × time from the first start to the last end. |
+| Tail | How long only one lane was still busy at the end of the run. |
+
+## History
+
+A history file holds one outcome (passed, failed, flaky, skipped) and one latency per test and run, oldest run first. A run with the same start time as an earlier one replaces it.
+
+| Value | Definition |
+|---|---|
+| Flip | An executed run whose result (failed or not) differs from the executed run before it. |
+| Unstable | Share of executed runs that were flaky or flipped. The first flip does not count, because a single break or fix is a change, not flakiness. |
+| New failure | Fails in the latest run and did not fail the last time it ran. |
+| Failing | Failed in the latest run and in the one before. |
+| Fixed | Passes now, failed the last time it ran, and changed only once. |
+
+## Joining shards
+
+Several reports given at once are the parts of one run when they have no common test, started within six hours of each other, and, if they are numbered, belong to the same split. The joined run has every test, the added counts, and the time from the first start to the last end. Shards that no report covers are named; they do not change the verdict.
 
 ## Verdict
 

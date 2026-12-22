@@ -1,20 +1,17 @@
 // `testdrift` without process globals: every input and output goes through
 // CliIo, so tests run the whole command in memory.
 import { appendFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import {
-  DEFAULT_POLICY,
-  MAX_POLICY_CHARS,
-  ParseError,
-  analyzeReports,
-  parsePolicy,
-  renderJson,
-  type Analysis,
-  type Verdict,
-} from '@sorevalo/testdrift-core';
-import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat } from './args.js';
+import path, { resolve } from 'node:path';
+import { ParseError, renderJson, type Analysis, type Verdict } from '@sorevalo/testdrift-core';
+import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat, type ReportOptions } from './args.js';
+import { analyzeInputs, reportFolder, type ReportPart } from './analyze.js';
+import { SEARCHED_PLACES, findReport } from './find-report.js';
 import { capStepSummary, renderGithub } from './github.js';
-import { InputError, decodeUtf8, readCapped, readFileCapped, readReportCapped, type InputSource } from './input.js';
+import { updateHistory } from './history.js';
+import { InputError } from './input.js';
+import { reportSummary } from './report/summary.js';
+import type { AttachmentSource } from './report/files.js';
+import { writeReport } from './report/write.js';
 import { VERSION } from './version.js';
 
 /** 0: PASS, or WARN without --strict. 1: FAIL, or WARN with --strict. 2: usage, file, policy, or parse error. */
@@ -33,15 +30,12 @@ export interface CliIo {
   readonly stdin: () => AsyncIterable<Uint8Array | string>;
   readonly stdinIsTTY: boolean;
   readonly stderrIsTTY: boolean;
+  readonly stdoutIsTTY?: boolean;
   readonly writeStdout: (text: string) => Promise<void>;
   readonly writeStderr: (text: string) => Promise<void>;
+  /** Opens a file in the default browser, for `testdrift report --open`. */
+  readonly openFile?: ((file: string) => void) | undefined;
 }
-
-/**
- * A UTF-8 policy file with more bytes than this has more than
- * MAX_POLICY_CHARS UTF-16 code units, which core rejects anyway.
- */
-const MAX_POLICY_BYTES = MAX_POLICY_CHARS * 3;
 
 const ANSI = { red: '\u001b[31m', yellow: '\u001b[33m', green: '\u001b[32m', reset: '\u001b[39m' } as const;
 
@@ -64,14 +58,14 @@ function exitCodeFor(verdict: Verdict, strict: boolean): ExitCode {
   return EXIT_OK;
 }
 
-function render(format: OutputFormat, analysis: Analysis): string {
+function render(format: OutputFormat, analysis: Analysis, io: CliIo): string {
   switch (format) {
     case 'md':
       return analysis.markdown;
     case 'json':
       return renderJson(analysis);
     case 'github':
-      return renderGithub(analysis);
+      return renderGithub(analysis, { workspace: io.env.GITHUB_WORKSPACE || io.cwd });
   }
 }
 
@@ -79,54 +73,35 @@ function plural(count: number, singular: string): string {
   return `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
 }
 
+const VERDICT_COLOR: Readonly<Record<Verdict, keyof typeof ANSI>> = { PASS: 'green', WARN: 'yellow', FAIL: 'red' };
+
 function statusLine(analysis: Analysis, exitCode: ExitCode, options: CheckOptions, color: boolean): string {
   const { verdict, rules } = analysis.evaluation;
   const failRules = rules.filter((rule) => rule.level === 'FAIL').length;
   const detail = rules.length === 0 ? 'no policy rule triggered' : `${plural(failRules, 'FAIL rule')} and ${plural(rules.length - failRules, 'WARN rule')} triggered`;
-  const colorName = verdict === 'PASS' ? 'green' : verdict === 'WARN' ? 'yellow' : 'red';
   const strictNote = verdict === 'WARN' ? (options.strict ? ', --strict' : ', WARN passes without --strict') : '';
   const written = options.out === undefined ? '' : `; ${options.format} report written to ${quote(options.out)}`;
-  return `testdrift: ${paint(verdict, colorName, color)}: ${detail} (exit code ${String(exitCode)}${strictNote})${written}.\n`;
+  return `testdrift: ${paint(verdict, VERDICT_COLOR[verdict], color)}: ${detail} (exit code ${String(exitCode)}${strictNote})${written}.\n`;
 }
 
-async function readInputs(options: CheckOptions, io: CliIo): Promise<Analysis> {
-  const policyText =
-    options.policy === undefined
-      ? undefined
-      : decodeUtf8(
-          await readFileCapped(resolve(io.cwd, options.policy), MAX_POLICY_BYTES, {
-            subject: 'policy',
-            displayPath: options.policy,
-            limitName: 'the policy size limit',
-          }),
-        );
-  // The policy decides the report size limit, so it is parsed first.
-  const policy = policyText === undefined ? DEFAULT_POLICY : parsePolicy(policyText);
-  const maxBytes = policy.limits.maxReportBytes;
-  const reportSource: InputSource = { subject: 'report', displayPath: options.report, limitName: 'limits.maxReportBytes' };
+/** The reports the user named, or the first one in the default places. */
+async function reportPaths(named: readonly string[], io: CliIo): Promise<readonly string[]> {
+  if (named.length > 0) return named;
+  const found = await findReport(io.cwd);
+  if (found === undefined) throw new UsageError(`no report given and none found in ${SEARCHED_PLACES}. Pass the path of a Playwright JSON report, an HTML report folder, or its index.html.`);
+  await io.writeStderr(`testdrift: reading ${quote(found)}.\n`);
+  return [found];
+}
 
-  let reportBytes: Uint8Array;
-  if (options.report === STDIN_PATH) {
-    if (io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
-    reportBytes = await readCapped(io.stdin(), maxBytes, reportSource);
-  } else {
-    reportBytes = await readReportCapped(resolve(io.cwd, options.report), maxBytes, reportSource);
-  }
-  const baselineText =
-    options.baseline === undefined
-      ? undefined
-      : decodeUtf8(
-          await readReportCapped(resolve(io.cwd, options.baseline), maxBytes, {
-            subject: 'baseline report',
-            displayPath: options.baseline,
-            limitName: 'limits.maxReportBytes',
-          }),
-        );
-  return analyzeReports({ reportText: decodeUtf8(reportBytes), baselineText, policyText });
+/** A run that lacks a shard can look better than it is. */
+async function warnIfIncomplete(io: CliIo, analysis: Analysis): Promise<void> {
+  const { missingShards } = analysis.current.run.info;
+  if (missingShards.length === 0) return;
+  await io.writeStderr(`testdrift: ${paint('warning', 'yellow', colorEnabled(io))}: the run is not complete, no report covers ${missingShards.length === 1 ? 'shard' : 'shards'} ${missingShards.join(', ')}.\n`);
 }
 
 async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis): Promise<void> {
-  const output = render(options.format, analysis);
+  const output = render(options.format, analysis, io);
   if (options.out === undefined) {
     await io.writeStdout(output);
   } else {
@@ -150,18 +125,55 @@ async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis
 }
 
 async function runCheck(options: CheckOptions, io: CliIo): Promise<ExitCode> {
-  let analysis: Analysis;
-  try {
-    analysis = await readInputs(options, io);
-    await writeOutputs(options, io, analysis);
-  } catch (error) {
-    if (!(error instanceof ParseError || error instanceof InputError || error instanceof UsageError)) throw error;
-    await writeError(io, error.message);
-    return EXIT_ERROR;
-  }
+  const reports = await reportPaths(options.reports, io);
+  if (reports.includes(STDIN_PATH) && io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
+  const { analysis } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: false, stdin: io.stdin });
+  await writeOutputs(options, io, analysis);
+  await warnIfIncomplete(io, analysis);
   const exitCode = exitCodeFor(analysis.evaluation.verdict, options.strict);
   await io.writeStderr(statusLine(analysis, exitCode, options, colorEnabled(io)));
   return exitCode;
+}
+
+/** Where the attachments of a report may come from (report/files.ts). */
+async function attachmentSource({ path: report, run }: ReportPart, cwd: string): Promise<AttachmentSource> {
+  const reportDir = await reportFolder(cwd, report);
+  return run.format === 'html' ? { kind: 'html', reportDir } : { kind: 'json', reportDir, allowedDirs: [cwd] };
+}
+
+/** The source of every test's attachments: the report that the test came from. */
+async function attachmentSources(parts: readonly ReportPart[], analysis: Analysis, cwd: string): Promise<ReadonlyMap<string, AttachmentSource>> {
+  const sources = new Map<string, AttachmentSource>();
+  // The analyzed run holds the tests of every part, in order.
+  let at = 0;
+  for (const part of parts) {
+    const source = await attachmentSource(part, cwd);
+    for (const test of analysis.current.run.tests.slice(at, at + part.run.tests.length)) sources.set(test.id, source);
+    at += part.run.tests.length;
+  }
+  return sources;
+}
+
+async function runReport(options: ReportOptions, io: CliIo): Promise<ExitCode> {
+  const reports = await reportPaths(options.reports, io);
+  const { analysis, parts } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: true, stdin: io.stdin });
+  const sources = await attachmentSources(parts, analysis, io.cwd);
+  const outDir = resolve(io.cwd, options.out);
+  const written = await writeReport({
+    analysis,
+    title: options.title ?? path.basename(io.cwd),
+    history: options.history === undefined ? undefined : await updateHistory(resolve(io.cwd, options.history), options.history, analysis, path.basename(resolve(io.cwd, parts[0]?.path ?? ''))),
+    sourceOf: (testId) => sources.get(testId) ?? { kind: 'json', reportDir: io.cwd, allowedDirs: [] },
+    outDir,
+    displayDir: options.out,
+    embed: options.singleFile,
+    theme: options.theme,
+  });
+  await warnIfIncomplete(io, analysis);
+  const color = colorEnabled(io);
+  await io.writeStdout(reportSummary(written, { path: path.join(options.out, 'index.html'), paint: (text, name) => paint(text, name, color && io.stdoutIsTTY === true) }));
+  if (options.open) io.openFile?.(written.indexPath);
+  return EXIT_OK;
 }
 
 /**
@@ -177,14 +189,22 @@ export async function runCli(args: readonly string[], io: CliIo): Promise<ExitCo
     await writeError(io, `${error.message}\nRun "testdrift --help" for usage.`);
     return EXIT_ERROR;
   }
-  switch (command.kind) {
-    case 'help':
-      await io.writeStdout(HELP_TEXT);
-      return EXIT_OK;
-    case 'version':
-      await io.writeStdout(`${VERSION}\n`);
-      return EXIT_OK;
-    case 'check':
-      return runCheck(command.options, io);
+  try {
+    switch (command.kind) {
+      case 'help':
+        await io.writeStdout(HELP_TEXT);
+        return EXIT_OK;
+      case 'version':
+        await io.writeStdout(`${VERSION}\n`);
+        return EXIT_OK;
+      case 'check':
+        return await runCheck(command.options, io);
+      case 'report':
+        return await runReport(command.options, io);
+    }
+  } catch (error) {
+    if (!(error instanceof ParseError || error instanceof InputError || error instanceof UsageError)) throw error;
+    await writeError(io, error.message);
+    return EXIT_ERROR;
   }
 }

@@ -35,3 +35,16 @@ The `.html` files are a **minimal shell**: `<!DOCTYPE html>`, an empty page, and
 | `merged` | Faults `flaky,fail,skip`, run as two shards with the blob reporter, then `merge-reports --reporter=json,html` | `FAIL` |
 
 Regenerate them with `npm run gen-html-fixtures` (all pairs) or `npm run gen-html-fixtures -- <name>`; the scenario names and settings are shared with `gen-fixtures.mjs`. Like the JSON fixtures, they are generated once and committed, and the HTML golden values in `packages/core/test/golden-html.test.ts` must then be recomputed. `scripts/test/fixtures.test.mjs` scans the JSON files and the **decoded** HTML entries for local paths, host names, URLs, and forbidden tokens (the raw `.html` text gets only the path checks, because random base64 can spell a short word by chance), checks that every pair holds the same test identities, and checks that sanitizing again changes no decoded entry.
+
+## Showcase
+
+`showcase/` is the run that shows what the report viewer can do. It is the first example of the web app and the input of the viewer's own tests:
+
+| File | What it is |
+|---|---|
+| `index.html`, `data/` | An HTML report of `examples/demo` in two projects (desktop and phone), with several deliberate faults at once. `data/` holds the screenshot of the last failed attempt of each test |
+| `small/` | The same screenshots as small WebP files (75 % of the size, 50 kB in all). The web app has them built in, so that its example causes no request |
+| `baseline.html` | The same suite without faults |
+| `history.json` | Outcomes of eight earlier runs with other faults, and of this one, as `testdrift report --history` writes them |
+
+Every file comes from real runs. Unlike the other fixtures, these reports keep full error messages, code frames, and steps, because the viewer shows them. [`scripts/gen-showcase.mjs`](../scripts/gen-showcase.mjs) cleans them with the same rules (demo paths under `/work/demo`, no URL origins, an allow-list of fields), moves the start times to fixed days, and refuses to write anything that still contains a local path, a host name, or a URL. Regenerate it with `node scripts/gen-showcase.mjs`; it takes a few minutes, needs the built packages and Chromium, and changes the numbers that tests of the viewer and the web app expect. `node scripts/gen-showcase.mjs --small` writes only `small/` again.

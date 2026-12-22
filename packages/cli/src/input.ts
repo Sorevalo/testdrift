@@ -100,12 +100,42 @@ export async function readFileCapped(path: string, maxBytes: number, source: Inp
 
 /** The file Playwright's HTML reporter writes into its output directory. */
 export const HTML_REPORT_INDEX = 'index.html';
+/** The run that the TestDrift reporter saves next to its own page. */
+export const SAVED_RUN = 'report.json';
+
+/** True for an existing file; an unreadable one counts, so that reading it reports the reason. */
+export async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await stat(filePath);
+    return true;
+  } catch (error) {
+    return errorCode(error) !== 'ENOENT';
+  }
+}
 
 async function isDirectory(filePath: string): Promise<boolean> {
   try {
     return (await stat(filePath)).isDirectory();
   } catch {
     // Missing or unreadable: readFileCapped reports it with the path as given.
+    return false;
+  }
+}
+
+/** Marks a page as written by TestDrift. */
+export const GENERATOR_META = '<meta name="generator" content="TestDrift ';
+
+/** True when the folder holds a page that TestDrift wrote. */
+export async function isTestDriftReport(dir: string): Promise<boolean> {
+  try {
+    const handle = await open(path.join(dir, HTML_REPORT_INDEX), 'r');
+    try {
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(2000), 0, 2000, 0);
+      return buffer.toString('utf8', 0, bytesRead).includes(GENERATOR_META);
+    } finally {
+      await handle.close();
+    }
+  } catch {
     return false;
   }
 }
@@ -119,6 +149,11 @@ async function isDirectory(filePath: string): Promise<boolean> {
 export async function readReportCapped(filePath: string, maxBytes: number, source: InputSource): Promise<Uint8Array> {
   if (!(await isDirectory(filePath))) return readFileCapped(filePath, maxBytes, source);
   const indexPath = path.join(filePath, HTML_REPORT_INDEX);
+  if (await isTestDriftReport(filePath)) {
+    const savedPath = path.join(filePath, SAVED_RUN);
+    if (await fileExists(savedPath)) return readFileCapped(savedPath, maxBytes, { ...source, displayPath: path.join(source.displayPath, SAVED_RUN) });
+    throw new InputError(`Cannot read the ${source.subject} directory ${quote(source.displayPath)}: it holds a page made by "testdrift report". Pass the Playwright report it was made from.`);
+  }
   try {
     await stat(indexPath);
   } catch (error) {

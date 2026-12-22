@@ -1,6 +1,5 @@
-::error title=TestDrift failOn.failedTests::checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]: 1 test failed (allowed: 0).
-::error title=TestDrift failOn.skippedWithoutReason::home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]: 1 test skipped without a reason (allowed: 0).
-::warning title=TestDrift warnOn.flakyTests::cart.spec.ts › cart › applies a discount code to the total [chromium]: 1 test flaky in this run (allowed: 0).
-::warning title=TestDrift warnOn.retriedShare::cart.spec.ts › cart › applies a discount code to the total [chromium]: 8.7%25 of executed tests were retried (2 of 23; allowed: 5.0%25).
-::warning title=TestDrift warnOn.retriedShare::checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]: 8.7%25 of executed tests were retried (2 of 23; allowed: 5.0%25).
-TestDrift verdict: FAIL. 2 FAIL rules and 2 WARN rules triggered; annotated 2 of 2 errors and 3 of 3 warnings.
+::error title=Failed%3A checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]::toBeVisible failed%0ARun again: npx playwright test checkout.spec.ts:28 --project=chromium
+::error title=Skipped without a reason%3A home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]::Say why, for example test.skip(true, 'SHOP-123: waits for the new checkout').
+::warning title=Flaky%3A cart.spec.ts › cart › applies a discount code to the total [chromium]::toHaveText failed
+::warning title=TestDrift warnOn.retriedShare::8.7%25 of executed tests were retried (2 of 23; allowed: 5.0%25).
+TestDrift verdict: FAIL. 2 FAIL rules and 2 WARN rules triggered; annotated 2 of 2 errors and 2 of 2 warnings.

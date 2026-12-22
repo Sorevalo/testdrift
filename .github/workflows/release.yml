@@ -73,11 +73,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
-
+      # Before the tests: those of the CLI write reports with the built viewer.
       - name: Build
         run: npm run build
+
+      - name: Test
+        run: npm test
 
       - name: Check packages (publint, attw)
         run: npm run check-packages

@@ -79,8 +79,8 @@ describe('release.yml', () => {
     expectInOrder(build, [
       'run: npm ci\n',
       'run: npm run lint\n',
-      'run: npm test\n',
       'run: npm run build\n',
+      'run: npm test\n',
       'run: npm run sync-version -- --check\n',
       'run: node scripts/check-release.mjs\n',
       'npm pack -w packages/core -w packages/eslint-plugin -w packages/cli --pack-destination "$RUNNER_TEMP/tarballs"\n',

@@ -1,3 +1,3 @@
 ::error title=TestDrift failOn.emptyRun::All 2 tests were skipped; no test executed.
-::error title=TestDrift failOn.skippedWithoutReason::home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]: 1 test skipped without a reason (allowed: 0).
+::error title=Skipped without a reason%3A home.spec.ts › home page › explains in the footer that the data is synthetic [chromium]::Say why, for example test.skip(true, 'SHOP-123: waits for the new checkout').
 TestDrift verdict: FAIL. 2 FAIL rules and 0 WARN rules triggered; annotated 2 of 2 errors.

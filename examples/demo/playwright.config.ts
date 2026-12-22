@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.TESTDRIFT_DEMO_PORT ?? '47317');
+// The showcase run (scripts/gen-showcase.mjs) has a second project and screenshots.
+const showcase = process.env.TESTDRIFT_SHOWCASE === '1';
 
 export default defineConfig({
   testDir: './tests',
@@ -21,10 +23,16 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${String(port)}`,
     trace: 'off',
-    screenshot: 'off',
+    screenshot: showcase ? 'only-on-failure' : 'off',
     video: 'off',
+    actionTimeout: showcase ? 1_500 : 0,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: showcase
+    ? [
+        { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 960, height: 600 } } },
+        { name: 'phone', use: { ...devices['Pixel 7'], deviceScaleFactor: 1 } },
+      ]
+    : [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: `node server.mjs --port ${String(port)}`,
     url: `http://127.0.0.1:${String(port)}/healthz`,

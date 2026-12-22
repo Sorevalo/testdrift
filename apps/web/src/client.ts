@@ -1,81 +1,59 @@
-// Talks to the analyzer Worker. Each part of the page sends on its own
-// channel, and only the answer to a channel's latest request is delivered, so
-// a slow answer never overwrites a newer one.
-import { isWorkerResponse, type WorkerRequest, type WorkerResponse } from './protocol.js';
+// Talks to the analyzer Worker: every request is answered once, by its id.
+import { isWorkerResponse, type ErrorView, type WorkerRequest, type WorkerResponse } from './protocol.js';
 
-export const CHANNELS = ['single', 'compare', 'policy', 'spec'] as const;
-export type Channel = (typeof CHANNELS)[number];
+/** What the client needs from a Worker; a test passes its own. */
+export interface WorkerPort {
+  postMessage(message: WorkerRequest): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
+  addEventListener(type: 'error', listener: (event: Event) => void): void;
+}
 
-/** Sends one request; the callback receives the request id to put in it. */
-export type Send = (build: (requestId: number) => WorkerRequest) => void;
-export type ResponseHandler = (response: WorkerResponse) => void;
+const STOPPED: ErrorView = { kind: 'internal', message: 'The analyzer stopped unexpectedly. Reload the page and try again.', path: null, entry: null };
 
-/** Request ids per channel. Pure, so it is tested without a Worker. */
-export class RequestTracker {
+export class AnalyzerClient {
+  readonly #worker: WorkerPort;
+  readonly #waiting = new Map<number, (response: WorkerResponse) => void>();
   #lastId = 0;
-  readonly #latest = new Map<Channel, number>();
+  #stopped = false;
 
-  /** Starts a request on a channel; earlier requests on that channel become outdated. */
-  start(channel: Channel): number {
+  constructor(worker: WorkerPort) {
+    this.#worker = worker;
+    worker.addEventListener('message', (event) => {
+      const response = event.data;
+      if (!isWorkerResponse(response)) return;
+      const answer = this.#waiting.get(response.requestId);
+      this.#waiting.delete(response.requestId);
+      answer?.(response);
+    });
+    // The Worker failed outright: nothing that waits, or comes later, gets another answer.
+    worker.addEventListener('error', () => {
+      this.#stopped = true;
+      for (const [requestId, answer] of this.#waiting) answer({ type: 'error', requestId, error: STOPPED });
+      this.#waiting.clear();
+    });
+  }
+
+  /** Sends a request. Problems arrive as an `error` response; the promise never rejects. */
+  call(build: (requestId: number) => WorkerRequest): Promise<WorkerResponse> {
     this.#lastId += 1;
-    this.#latest.set(channel, this.#lastId);
-    return this.#lastId;
-  }
-
-  /** The channel whose latest request has this id, which then ends; null for an outdated or unknown id. */
-  finish(requestId: number): Channel | null {
-    for (const [channel, id] of this.#latest) {
-      if (id !== requestId) continue;
-      this.#latest.delete(channel);
-      return channel;
-    }
-    return null;
-  }
-
-  /** Whether the channel still waits for an answer. */
-  isPending(channel: Channel): boolean {
-    return this.#latest.has(channel);
+    const requestId = this.#lastId;
+    if (this.#stopped) return Promise.resolve({ type: 'error', requestId, error: STOPPED });
+    return new Promise((resolve) => {
+      this.#waiting.set(requestId, resolve);
+      this.#worker.postMessage(build(requestId));
+    });
   }
 }
 
-export class AnalyzerClient {
-  readonly #worker: Worker;
-  readonly #tracker = new RequestTracker();
-  readonly #handlers = new Map<Channel, ResponseHandler>();
+/** Keeps the answer to the newest request only, so a slow answer never overwrites a newer one. */
+export class Latest {
+  #newest = 0;
 
-  constructor(worker: Worker) {
-    this.#worker = worker;
-    worker.addEventListener('message', (event: MessageEvent<unknown>) => {
-      const response = event.data;
-      if (!isWorkerResponse(response)) return;
-      const channel = this.#tracker.finish(response.requestId);
-      if (channel !== null) this.#handlers.get(channel)?.(response);
-    });
-    // The Worker failed outright: every part of the page gets an inline error.
-    worker.addEventListener('error', () => {
-      for (const channel of CHANNELS) {
-        const requestId = this.#tracker.start(channel);
-        this.#tracker.finish(requestId);
-        this.#handlers.get(channel)?.({
-          type: 'error',
-          requestId,
-          error: { kind: 'internal', message: 'The analyzer stopped unexpectedly. Reload the page and try again.', path: '$', entry: null },
-        });
-      }
-    });
-  }
-
-  on(channel: Channel, handler: ResponseHandler): void {
-    this.#handlers.set(channel, handler);
-  }
-
-  sender(channel: Channel): Send {
-    return (build) => {
-      this.#worker.postMessage(build(this.#tracker.start(channel)));
-    };
-  }
-
-  isPending(channel: Channel): boolean {
-    return this.#tracker.isPending(channel);
+  /** The result of `work`, or null when `take` was called again before it was ready. */
+  async take<T>(work: Promise<T>): Promise<T | null> {
+    this.#newest += 1;
+    const own = this.#newest;
+    const result = await work;
+    return own === this.#newest ? result : null;
   }
 }

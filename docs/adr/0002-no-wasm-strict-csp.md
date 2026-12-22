@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
+- **Amended:** 2026-12-22 by [ADR 0005](0005-report-viewer.md): `img-src` and `media-src` also allow `blob:`, for screenshots and videos of a report that is open in the page. The page that the CLI generates has a policy of its own.
 
 ## Context
 

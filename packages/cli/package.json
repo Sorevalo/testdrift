@@ -1,13 +1,16 @@
 {
   "name": "testdrift",
   "version": "0.3.0",
-  "description": "Turns Playwright JSON or HTML reports into an explainable PASS / WARN / FAIL verdict and a PR summary.",
+  "description": "A Playwright report that groups failures by cause: reporter, interactive HTML report, and a PASS / WARN / FAIL verdict for CI.",
   "keywords": [
     "playwright",
-    "cli",
-    "ci",
+    "playwright-reporter",
+    "reporter",
+    "html-report",
     "test-report",
-    "flaky-tests"
+    "flaky-tests",
+    "cli",
+    "ci"
   ],
   "homepage": "https://github.com/Sorevalo/testdrift/tree/main/packages/cli#readme",
   "bugs": {
@@ -33,12 +36,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./reporter": {
+      "types": "./dist/reporter.d.ts",
+      "default": "./dist/reporter.js"
+    },
     "./testdrift.policy.schema.json": "./testdrift.policy.schema.json",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "viewer",
     "README.md",
     "LICENSE",
     "testdrift.policy.schema.json"

@@ -12,11 +12,31 @@ describe('renderJson', () => {
   it('serializes the verdict, rules, metrics, comparison, and effective policy', () => {
     const analysis = analyzeReports({ reportText: fixture('compare-pr'), baselineText: fixture('compare-baseline') });
     const parsed = JSON.parse(renderJson(analysis)) as Record<string, unknown>;
-    expect(Object.keys(parsed)).toEqual(['formatVersion', 'verdict', 'rules', 'metrics', 'baselineMetrics', 'comparison', 'policy']);
+    expect(Object.keys(parsed)).toEqual(['formatVersion', 'verdict', 'rules', 'problems', 'metrics', 'baselineMetrics', 'comparison', 'policy']);
     expect(parsed).toMatchObject({ formatVersion: JSON_FORMAT_VERSION, verdict: 'WARN', policy: DEFAULT_POLICY });
     expect(parsed).toEqual(JSON.parse(JSON.stringify(toJsonReport(analysis))));
     expect((parsed.rules as { id: string }[]).map((rule) => rule.id)).toEqual(['compare.warnOn.p95Regression']);
     expect(parsed.baselineMetrics).toMatchObject({ total: 25, p95Ms: 287 });
+  });
+
+  it('names the cause of every failed and flaky test', () => {
+    const parsed = JSON.parse(renderJson(analyzeReports({ reportText: fixture('flaky') }))) as { problems: unknown };
+    expect(parsed.problems).toEqual([
+      {
+        id: expect.stringMatching(/^[0-9a-f]{8}$/) as string,
+        kind: 'assertion',
+        title: 'toBeVisible failed',
+        failed: [{ id: expect.any(String) as string, label: 'checkout.spec.ts › checkout › confirms the order after a valid submission [chromium]' }],
+        flaky: [],
+      },
+      {
+        id: expect.stringMatching(/^[0-9a-f]{8}$/) as string,
+        kind: 'assertion',
+        title: 'toHaveText failed',
+        failed: [],
+        flaky: [{ id: expect.any(String) as string, label: 'cart.spec.ts › cart › applies a discount code to the total [chromium]' }],
+      },
+    ]);
   });
 
   it('uses null for the baseline fields without a baseline', () => {

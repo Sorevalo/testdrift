@@ -6,7 +6,7 @@ import type { TestInfo } from '@playwright/test';
  * set (comma-separated; default: all). In default mode every helper returns the
  * clean behaviour and the suite passes.
  */
-export type Fault = 'flaky' | 'fail' | 'skip' | 'slow';
+export type Fault = 'flaky' | 'fail' | 'skip' | 'slow' | 'outage' | 'overlay' | 'shipping';
 
 const ALL_FAULTS = 'flaky,fail,skip,slow';
 const DEFAULT_SLOW_MS = 32_000;
@@ -41,6 +41,22 @@ export function maybeSlow(path: string): string {
 /** Cart page; with the `flaky` fault, the first attempt sees a stale price cache. */
 export function cartPath(testInfo: TestInfo): string {
   return faultEnabled('flaky') && testInfo.retry === 0 ? '/cart.html?stale=1' : '/cart.html';
+}
+
+/** Cart page; with the `overlay` fault, a banner covers the products on small screens. */
+export function browseCartPath(): string {
+  return faultEnabled('overlay') ? '/cart.html?overlay=1' : '/cart.html';
+}
+
+/** Catalog page; with the `outage` fault, the product service is down and the list stays empty. */
+export function catalogPath(query = ''): string {
+  const parameters = [query, faultEnabled('outage') ? 'outage=1' : ''].filter((part) => part !== '').join('&');
+  return parameters === '' ? '/catalog.html' : `/catalog.html?${parameters}`;
+}
+
+/** Checkout page; with the `shipping` fault, the total leaves out express shipping. */
+export function shippingPath(): string {
+  return faultEnabled('shipping') ? '/checkout.html?shipping=lost' : '/checkout.html';
 }
 
 /** Checkout page; with the `fail` fault, the order service always fails. */

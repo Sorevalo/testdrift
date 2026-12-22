@@ -17,13 +17,14 @@
     "node": ">=22.18.0 <23"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build:viewer",
+    "build:viewer": "npm run build --workspace apps/report-viewer",
     "build:web": "tsc -b packages/core && npm run build --workspace apps/web && node scripts/verify-dist.mjs",
     "dev:web": "tsc -b packages/core && npm run dev --workspace apps/web",
     "serve:web": "node scripts/serve-dist.mjs",
     "verify-dist": "node scripts/verify-dist.mjs",
     "e2e": "npm run build && npm run build:web && playwright test --config apps/web/playwright.config.ts",
-    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test && tsc -p packages/eslint-plugin/test && tsc -p packages/cli/test && tsc -p examples/demo && npm run typecheck --workspace apps/web",
+    "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test && tsc -p packages/eslint-plugin/test && tsc -p packages/cli/test && tsc -p examples/demo && npm run typecheck --workspace apps/report-viewer && npm run typecheck --workspace apps/web",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "bench": "tsc -b && node scripts/bench.mjs",
