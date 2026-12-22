@@ -6,7 +6,7 @@
     <title>TestDrift · Playwright report viewer that shows what to fix</title>
     <meta
       name="description"
-      content="Open a Playwright HTML or JSON report and see the problems behind the failures, what changed since another run, and which tests are flaky. Runs locally: nothing is uploaded."
+      content="Playwright report viewer: failures grouped by cause, changes since another run, flaky tests, and a PASS / WARN / FAIL verdict. Runs locally, nothing is uploaded."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
@@ -47,8 +47,9 @@
           <div class="hero">
             <h1>Open a Playwright report. See what to fix.</h1>
             <p>
-              TestDrift groups failures by their cause, shows what changed since another run, and finds the tests that go back and forth. Nothing is
-              uploaded: this page cannot make network requests.
+              TestDrift is a report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky
+              tests, and gives a PASS / WARN / FAIL verdict with the rules behind it.<br />
+              Nothing is uploaded: this page cannot make network requests.
             </p>
           </div>
 

@@ -134,15 +134,15 @@ export function cliVerdict(options: { report: string; baseline?: string; policy?
   return { verdict: parsed.verdict, markdown: markdown.stdout };
 }
 
-/** The title of the open report. */
+/** The title of the open report: the main heading, except for an example, which stands below the start screen. */
 export function reportTitle(page: Page, name: string): Locator {
-  return page.getByRole('heading', { level: 1, name, exact: true });
+  return page.getByRole('heading', { level: name.startsWith('Example report: ') ? 2 : 1, name, exact: true });
 }
 
 /** Opens the analyzer and waits until the example is judged and the policy is ready. */
 export async function openAnalyzer(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(reportTitle(page, 'Demo shop, nightly 9')).toBeVisible();
+  await expect(reportTitle(page, 'Example report: demo shop, nightly 9')).toBeVisible();
   await expect(page.getByTestId('export-policy')).toBeEnabled();
 }
 

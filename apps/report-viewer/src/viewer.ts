@@ -22,6 +22,8 @@ export interface ViewerOptions {
   readonly actions?: () => Child[];
   /** Added to the facts below the title, for example the name of the baseline. */
   readonly facts?: () => Child[];
+  /** `h2` while the page around the report has a main heading of its own (default: `h1`). */
+  readonly titleTag?: () => 'h1' | 'h2';
 }
 
 const TAB_WORD: Readonly<Record<Tab, string>> = { overview: 'Overview', tests: 'Tests', timeline: 'Timeline', changes: 'Changes', history: 'History' };
@@ -202,7 +204,7 @@ export class ReportViewer {
         h(
           'div',
           { class: 'run-head-text' },
-          h('div', { class: 'run-title' }, chip(model.verdict, model.verdict === 'PASS' ? 'passed' : model.verdict === 'WARN' ? 'flaky' : 'failed'), h('h1', { text: model.title })),
+          h('div', { class: 'run-title' }, chip(model.verdict, model.verdict === 'PASS' ? 'passed' : model.verdict === 'WARN' ? 'flaky' : 'failed'), h(this.#options.titleTag?.() ?? 'h1', { text: model.title })),
           h('p', { class: 'run-facts' }, ...runFacts(model).map((fact) => h('span', { text: fact })), ...links, ...(this.#options.facts?.() ?? [])),
         ),
         this.#options.actions === undefined ? null : h('div', { class: 'run-actions' }, ...this.#options.actions()),

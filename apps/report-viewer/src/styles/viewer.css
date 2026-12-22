@@ -255,7 +255,7 @@ dialog kbd {
   gap: 10px;
   min-width: 0;
 }
-.run-title h1 {
+.run-title :is(h1, h2) {
   overflow: hidden;
   font-size: 18px;
   font-weight: 650;

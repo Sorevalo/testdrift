@@ -197,10 +197,12 @@ describe('index.html', () => {
     expect(html).toMatch(/<img src="\/favicon.svg"/);
   });
 
-  it('says first what to do, what it is for, and that nothing leaves the page', () => {
-    expect(words).toContain('Open a Playwright report. See what to fix.');
-    expect(words).toContain('TestDrift groups failures by their cause, shows what changed since another run,');
-    expect(words).toContain('Nothing is uploaded: this page cannot make network requests.');
+  it('says first what to do, what TestDrift is, and that nothing leaves the page', () => {
+    expect(words).toContain(
+      'Open a Playwright report. See what to fix. TestDrift is a report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky tests, and gives a PASS / WARN / FAIL verdict with the rules behind it. Nothing is uploaded: this page cannot make network requests.',
+    );
+    // What a search engine shows.
+    expect(html).toMatch(/<meta\s+name="description"\s+content="Playwright report viewer: [^"]* PASS \/ WARN \/ FAIL verdict\. Runs locally, nothing is uploaded\."/);
     expect(words).toContain('The playwright-report folder, its index.html, a JSON report, or the ZIP file from your CI.');
   });
 

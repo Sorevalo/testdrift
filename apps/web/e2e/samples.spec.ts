@@ -3,10 +3,10 @@
 import { expect, expectScreenshot, openAnalyzer, reportTitle, showView, test } from './support/fixtures.js';
 
 const EXAMPLES = [
-  { button: 'All passed', title: 'Demo shop, all passed', verdict: 'PASS' },
-  { button: 'Slow pages', title: 'Demo shop, two slow pages', verdict: 'WARN' },
-  { button: 'Nothing ran', title: 'Demo shop, nothing ran', verdict: 'FAIL' },
-  { button: 'Broken run', title: 'Demo shop, nightly 9', verdict: 'FAIL' },
+  { button: 'All passed', title: 'Example report: demo shop, all passed', verdict: 'PASS' },
+  { button: 'Slow pages', title: 'Example report: demo shop, two slow pages', verdict: 'WARN' },
+  { button: 'Nothing ran', title: 'Example report: demo shop, nothing ran', verdict: 'FAIL' },
+  { button: 'Broken run', title: 'Example report: demo shop, nightly 9', verdict: 'FAIL' },
 ] as const;
 
 test.describe('bundled examples', { tag: '@smoke' }, () => {

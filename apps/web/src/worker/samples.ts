@@ -13,7 +13,7 @@ import brokenHistory from '../../../../fixtures/showcase/history.json?raw';
 import broken from '../../../../fixtures/showcase/index.html?raw';
 
 export interface Sample {
-  /** Shown as the title of the report. */
+  /** Shown as the title of the report. It says that this is an example, and of what: the tests of a made-up shop (examples/demo). */
   readonly name: string;
   readonly report: string;
   readonly baseline?: { readonly name: string; readonly report: string };
@@ -41,13 +41,13 @@ function pictureFile(path: string, address: string): BundleFile {
 
 export const SAMPLES: Readonly<Record<SampleName, Sample>> = {
   broken: {
-    name: 'Demo shop, nightly 9',
+    name: 'Example report: demo shop, nightly 9',
     report: broken,
     baseline: { name: 'nightly 1', report: brokenBaseline },
     history: brokenHistory,
     files: Object.entries(PICTURES).map(([path, address]) => pictureFile(path, address)),
   },
-  healthy: { name: 'Demo shop, all passed', report: healthy },
-  slow: { name: 'Demo shop, two slow pages', report: slow },
-  empty: { name: 'Demo shop, nothing ran', report: empty },
+  healthy: { name: 'Example report: demo shop, all passed', report: healthy },
+  slow: { name: 'Example report: demo shop, two slow pages', report: slow },
+  empty: { name: 'Example report: demo shop, nothing ran', report: empty },
 };

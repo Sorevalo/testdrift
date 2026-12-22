@@ -164,6 +164,8 @@ export class ReportPage {
         noHistory: () => this.#noHistory(),
         actions: () => this.#actions(),
         facts: () => this.#facts(),
+        // Above an example, the start screen has the main heading.
+        titleTag: () => (this.#sources?.sample === null ? 'h1' : 'h2'),
       });
       this.#view.replaceChildren(this.#viewer.element);
       return;
