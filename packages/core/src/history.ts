@@ -48,6 +48,16 @@ export function outcomeOf(test: TestCase): HistoryOutcome {
   return test.status === 'skipped' ? 'S' : 'P';
 }
 
+/** Puts a run in its place by time and drops the oldest runs above the limit. */
+function insertRun(history: History, added: HistoryRun, maxRuns: number): History {
+  const { startMs } = added;
+  const others = history.runs.filter((entry) => startMs === null || entry.startMs !== startMs);
+  // Runs without a start time keep the order in which they were added.
+  const at = startMs === null ? -1 : others.findIndex((entry) => entry.startMs !== null && entry.startMs > startMs);
+  const runs = at === -1 ? [...others, added] : [...others.slice(0, at), added, ...others.slice(at)];
+  return { runs: runs.slice(-Math.min(Math.max(1, maxRuns), MAX_HISTORY_RUNS)) };
+}
+
 /** Adds a run; one with the same start time is replaced, so reporting a run twice counts it once. */
 export function addToHistory(
   history: History,
@@ -57,13 +67,12 @@ export function addToHistory(
 ): History {
   const tests = new Map<string, HistoryEntry>();
   for (const [test, key] of matchKeys(run.tests)) tests.set(key, { outcome: outcomeOf(test), latencyMs: isExecuted(test) ? Math.round(latencyMs(test)) : 0 });
-  const startMs = run.info.startMs;
-  const added: HistoryRun = { startMs, label: facts.label, verdict: facts.verdict, wallMs: Math.round(run.stats.durationMs), tests };
-  const others = history.runs.filter((entry) => startMs === null || entry.startMs !== startMs);
-  // Runs without a start time keep the order in which they were added.
-  const at = startMs === null ? -1 : others.findIndex((entry) => entry.startMs !== null && entry.startMs > startMs);
-  const runs = at === -1 ? [...others, added] : [...others.slice(0, at), added, ...others.slice(at)];
-  return { runs: runs.slice(-Math.min(Math.max(1, maxRuns), MAX_HISTORY_RUNS)) };
+  return insertRun(history, { startMs: run.info.startMs, label: facts.label, verdict: facts.verdict, wallMs: Math.round(run.stats.durationMs), tests }, maxRuns);
+}
+
+/** Joins two histories by time; a run that both hold is taken from the second. */
+export function mergeHistories(first: History, second: History, maxRuns = DEFAULT_HISTORY_RUNS): History {
+  return second.runs.reduce((history, run) => insertRun(history, run, maxRuns), first);
 }
 
 /** Every test of the history, sorted. */

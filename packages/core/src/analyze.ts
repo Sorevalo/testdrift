@@ -32,22 +32,29 @@ export interface Analysis {
 }
 
 /**
- * The whole pipeline in one call, shared by the CLI and the web app so both
- * produce identical verdicts and Markdown: parse the policy, parse and measure
- * the report (and baseline), compare, evaluate, and render. Every input
- * problem is a ParseError.
+ * Judges runs that are parsed already: measure, compare, evaluate, and render.
+ * For a changed policy or a merged run; {@link analyzeReports} starts from text.
  */
-export function analyzeReports(input: AnalyzeInput): Analysis {
-  const policy = input.policyText === undefined ? DEFAULT_POLICY : parsePolicy(input.policyText);
-  const { maxReportBytes, minSampleForPercentiles } = policy.limits;
-  const analyze = (text: string, subject: string, details: boolean): AnalyzedRun => {
-    const run = parseReport(text, { maxReportBytes, subject, details });
-    return { run, metrics: computeMetrics(run, { minSampleForPercentiles }) };
-  };
-  const current = analyze(input.reportText, 'report', input.details ?? false);
-  const baseline = input.baselineText === undefined ? null : analyze(input.baselineText, 'baseline report', false);
+export function analyzeRuns(run: PlaywrightRun, baselineRun: PlaywrightRun | null, policy: Policy): Analysis {
+  const { minSampleForPercentiles } = policy.limits;
+  const measure = (measured: PlaywrightRun): AnalyzedRun => ({ run: measured, metrics: computeMetrics(measured, { minSampleForPercentiles }) });
+  const current = measure(run);
+  const baseline = baselineRun === null ? null : measure(baselineRun);
   const comparison = baseline === null ? null : compareRuns(baseline.run, current.run, { minSampleForPercentiles });
   const evaluation = evaluatePolicy({ run: current.run, metrics: current.metrics, policy, comparison: comparison ?? undefined });
   const markdown = renderMarkdown({ metrics: current.metrics, evaluation, comparison: comparison ?? undefined });
   return { policy, current, baseline, comparison, evaluation, markdown };
+}
+
+/**
+ * The whole pipeline in one call, shared by the CLI and the web app so both
+ * produce identical verdicts and Markdown: parse the policy, parse the report
+ * (and baseline), and judge them. Every input problem is a ParseError.
+ */
+export function analyzeReports(input: AnalyzeInput): Analysis {
+  const policy = input.policyText === undefined ? DEFAULT_POLICY : parsePolicy(input.policyText);
+  const { maxReportBytes } = policy.limits;
+  const run = parseReport(input.reportText, { maxReportBytes, subject: 'report', details: input.details ?? false });
+  const baseline = input.baselineText === undefined ? null : parseReport(input.baselineText, { maxReportBytes, subject: 'baseline report' });
+  return analyzeRuns(run, baseline, policy);
 }

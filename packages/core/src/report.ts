@@ -82,6 +82,10 @@ export interface RunInfo {
   /** `https:` links only. */
   readonly pullRequestUrl: string | null;
   readonly buildUrl: string | null;
+  /** How many reports the run was read from; more than one after mergeRuns(). */
+  readonly reports: number;
+  /** Shards that a merged run has no report for. */
+  readonly missingShards: readonly number[];
 }
 
 export interface Shard {
@@ -296,6 +300,8 @@ export function readRunInfo(
     pullRequestTitle: textOf(ci, 'prTitle'),
     pullRequestUrl: linkOf(ci, 'prHref'),
     buildUrl: linkOf(ci, 'buildHref'),
+    reports: 1,
+    missingShards: [],
   };
 }
 

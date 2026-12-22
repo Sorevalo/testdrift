@@ -84,6 +84,10 @@ export interface RunView {
   readonly projects: readonly string[];
   readonly workers: number | null;
   readonly shard: string | null;
+  /** How many reports were joined; 1 for a plain report. */
+  readonly reports: number;
+  /** Shards without a report: the run is not complete. */
+  readonly missingShards: readonly number[];
   readonly playwrightVersion: string | null;
   readonly branch: string | null;
   readonly commit: string | null;
@@ -390,6 +394,8 @@ export function buildReportModel(analysis: Analysis, options: ReportModelOptions
       projects: [...new Set(sorted.map((test) => test.projectName))].filter((project) => project !== '').sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       workers: info.workers,
       shard: run.shard === null ? null : `${String(run.shard.current)}/${String(run.shard.total)}`,
+      reports: info.reports,
+      missingShards: info.missingShards,
       playwrightVersion: info.playwrightVersion,
       branch: info.branch,
       commit: info.commit,
