@@ -122,6 +122,11 @@ describe('the history file', () => {
     expect((error as ParseError).message).toContain(detail);
   });
 
+  it('gives no name to a run that an earlier version saved as "this run"', () => {
+    const saved = renderHistory({ runs: historyOf({ a: 'PF' }).runs.map((run, index) => ({ ...run, label: index === 0 ? 'this run' : 'main@1a2b3c4' })) });
+    expect(parseHistory(saved).runs.map((run) => run.label)).toEqual([null, 'main@1a2b3c4']);
+  });
+
   it('reports broken JSON as a syntax error', () => {
     expect(thrown(() => parseHistory('{"version": 1,'))).toMatchObject({ kind: 'syntax' });
   });

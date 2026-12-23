@@ -37,6 +37,8 @@ buildReportModel(analysis, { title: 'Shop e2e' }); // everything the report view
 
 ## Changes for TypeScript consumers
 
+**In `0.4.2`:** `RunInfo` has `errors`, the number of errors that Playwright recorded outside of tests. Code that builds this object itself must set it.
+
 **In `0.4.0`** (allowed in `0.x`; the verdict and the metrics of a report do not change):
 
 - `renderMarkdown` needs `run` and `problems`, and its layout is new: problems first, numbers last.

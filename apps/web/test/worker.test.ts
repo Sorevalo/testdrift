@@ -18,8 +18,8 @@ const opened = async (ask: Ask, list: InputFile[], policyText: string | null = n
 const problemOf = async (response: Promise<WorkerResponse>) => expectType(await response, 'error').error;
 
 /** A JSON report with a start time, a shard, and one test per title; `!` marks a failure. */
-function report(options: { titles: readonly string[]; startTime?: string; shard?: readonly [number, number]; attachment?: string }): string {
-  const { titles, startTime, shard, attachment } = options;
+function report(options: { titles: readonly string[]; startTime?: string; shard?: readonly [number, number]; attachment?: string; errors?: readonly string[] }): string {
+  const { titles, startTime, shard, attachment, errors = [] } = options;
   const attachments = attachment === undefined ? [] : [{ name: 'screenshot', contentType: 'image/png', path: attachment }];
   return JSON.stringify({
     config: { shard: shard === undefined ? null : { current: shard[0], total: shard[1] }, workers: 2 },
@@ -35,7 +35,7 @@ function report(options: { titles: readonly string[]; startTime?: string; shard?
         }),
       },
     ],
-    errors: [],
+    errors: errors.map((message) => ({ message })),
     stats: { ...(startTime === undefined ? {} : { startTime }), duration: 1000, expected: 0, skipped: 0, unexpected: 0, flaky: 0 },
   });
 }
@@ -187,6 +187,21 @@ describe('several reports at once', () => {
     expect(sources.current).toBe('shard-1/report.json and 1 more report');
     expect(sources.notes).toEqual(['2 reports without a common test are shown as one run.']);
     expect((await opened(ask, [shard(1, ['a']), shard(2, ['b']), shard(3, ['c'])])).model.run.missingShards).toEqual([]);
+  });
+
+  it('a shard that got no tests is part of the run, and it is named', async () => {
+    // Like an HTML report, these do not say which shard they are.
+    const shard = (number: number, titles: readonly string[], errors: readonly string[] = []) => inputFile(`shard-${String(number)}/report.json`, report({ titles, startTime: `2026-03-01T08:0${String(number)}:00.000Z`, errors }));
+    const { model, sources } = await opened(startWorker(), [shard(1, ['a!']), shard(2, ['b']), shard(3, [])]);
+    expect(titlesOf(model)).toEqual(['a', 'b']);
+    expect(sources).toMatchObject({ baseline: null, notes: ['3 reports without a common test are shown as one run.', 'shard-3/report.json has no tests.'] });
+
+    // A run in which Playwright found nothing is not hidden behind the others.
+    const nothingRan = await opened(startWorker(), [shard(1, ['a!']), shard(2, ['b']), shard(3, [], ['Error: No tests found'])]);
+    expect(nothingRan.model.summary).toContain('contains no tests');
+    expect(nothingRan.sources.notes).toEqual(['The newest of 2 runs is open, compared with the one before it.']);
+    const nothingRanFirst = await opened(startWorker(), [shard(1, [], ['Error: No tests found']), shard(2, ['b'])]);
+    expect(nothingRanFirst.sources.notes).toEqual(['The newest of 2 runs is open, compared with the one before it.', 'shard-1/report.json has no tests.']);
   });
 
   it('attachments of joined reports come from the right folder', async () => {

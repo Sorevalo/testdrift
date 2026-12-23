@@ -145,6 +145,21 @@ describe('history in the model', () => {
   });
 });
 
+describe('runs without a name in the history', () => {
+  it('only the open one is "this run"; the others have their date', () => {
+    const analysis = analyzeSpecs([spec({ id: 'a' })]);
+    const { run } = analysis.current;
+    const daysLater = (days: number): typeof run => ({ ...run, info: { ...run.info, startMs: (run.info.startMs ?? 0) + days * 86_400_000 } });
+    const history = [daysLater(-1), run].reduce((all, entry) => addToHistory(all, entry, { verdict: 'PASS', label: null }), EMPTY_HISTORY);
+    expect(buildReportModel(analysis, { history }).history?.runs.map((entry) => [entry.label, entry.startText])).toEqual([
+      [null, '2025-12-31 00:00 UTC'],
+      ['this run', '2026-01-01 00:00 UTC'],
+    ]);
+    // A later run in the file is not this one.
+    expect(buildReportModel(analysis, { history: addToHistory(history, daysLater(1), { verdict: 'PASS', label: null }) }).history?.runs.map((entry) => entry.label)).toEqual([null, 'this run', null]);
+  });
+});
+
 describe('buildTestDetails', () => {
   const message = 'Error: boom\n\n  1 | a\n> 2 | b\n    | ^\n    at pay (/home/someone/My Shop/tests/support/pay.ts:2:5)\n    at /home/someone/My Shop/tests/a.spec.ts:9:3';
   const failing: JsonRecord = {

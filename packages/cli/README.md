@@ -90,6 +90,8 @@ npx testdrift check shard-1 shard-2 shard-3
 
 When JSON reports say which shard they are, a missing one is named in the report, in the summary, and on standard error, because an incomplete run can look better than it is.
 
+With more shards than test files, one can end up without tests. It is named on standard error, and the rest is judged. A report in which Playwright found no tests to run is an error (exit code `2`), because a filter that matches nothing must not pass.
+
 ### History
 
 ![Nine runs over time, and the tests that fail in some of them](https://raw.githubusercontent.com/Sorevalo/testdrift/main/docs/images/report-history.png)

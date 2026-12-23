@@ -21,7 +21,7 @@ export interface HistoryEntry {
 
 export interface HistoryRun {
   readonly startMs: number | null;
-  /** Branch, commit, or file name; shown next to the run. */
+  /** Branch, commit, or file name; shown next to the run. Null for a run that is known by its time only. */
   readonly label: string | null;
   readonly verdict: Verdict;
   readonly wallMs: number;
@@ -40,6 +40,8 @@ export const MAX_HISTORY_RUNS = 500;
 /** Upper bound for the text of a history file, in UTF-16 code units. */
 export const MAX_HISTORY_CHARS = 100_000_000;
 const ABSENT = '-';
+/** The name that 0.4.0 and 0.4.1 saved with every run without commit data. It says nothing about an older run. */
+const FORMER_PLACEHOLDER = 'this run';
 
 /** The status a person sees: a test that passed on a retry counts as flaky. */
 export function outcomeOf(test: TestCase): HistoryOutcome {
@@ -209,7 +211,7 @@ function readRun(value: unknown, path: string, keys: readonly string[]): History
   });
   return {
     startMs: typeof start === 'number' && Number.isFinite(start) ? start : null,
-    label: typeof label === 'string' ? label.slice(0, 200) : null,
+    label: typeof label === 'string' && label !== FORMER_PLACEHOLDER ? label.slice(0, 200) : null,
     verdict,
     wallMs: typeof wallMs === 'number' && Number.isFinite(wallMs) && wallMs >= 0 ? wallMs : 0,
     tests,

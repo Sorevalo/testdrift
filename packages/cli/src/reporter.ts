@@ -9,7 +9,7 @@ import { DEFAULT_REPORT_DIR } from './args.js';
 import { updateHistory } from './history.js';
 import { InputError, SAVED_RUN } from './input.js';
 import { openInBrowser } from './open.js';
-import { runToJson, savedRun, type RunConfig, type RunOutcome, type RunSuite } from './report/run-json.js';
+import { runToJson, savedRun, type RunConfig, type RunError, type RunOutcome, type RunSuite } from './report/run-json.js';
 import { reportSummary } from './report/summary.js';
 import { writeReport } from './report/write.js';
 
@@ -39,6 +39,7 @@ export default class TestDriftReporter {
   readonly #options: TestDriftReporterOptions;
   #config: RunConfig | undefined;
   #root: RunSuite | undefined;
+  readonly #errors: RunError[] = [];
 
   constructor(options: TestDriftReporterOptions = {}) {
     this.#options = options;
@@ -54,10 +55,15 @@ export default class TestDriftReporter {
     this.#root = suite;
   }
 
-  async onEnd(result: RunOutcome): Promise<{ status?: 'failed' } | undefined> {
+  /** An error outside of tests. "No tests found" tells an empty run from a shard that got no tests. */
+  onError(error: RunError): void {
+    this.#errors.push(error);
+  }
+
+  async onEnd(result: Omit<RunOutcome, 'errors'>): Promise<{ status?: 'failed' } | undefined> {
     if (this.#config === undefined || this.#root === undefined) return undefined;
     try {
-      return await this.#write(this.#config, this.#root, result);
+      return await this.#write(this.#config, this.#root, { status: result.status, startTime: result.startTime, duration: result.duration, errors: this.#errors });
     } catch (error) {
       // A report that cannot be written must not hide the result of the tests.
       const known = error instanceof ParseError || error instanceof InputError;
@@ -78,7 +84,7 @@ export default class TestDriftReporter {
     // The size limit guards against foreign files; this run is our own.
     const unlimited = JSON.stringify({ ...policy, limits: { ...policy.limits, maxReportBytes: Math.max(policy.limits.maxReportBytes, reportText.length) } });
     const analysis = analyzeReports({ reportText, baselineText, policyText: unlimited, details: true });
-    const history = options.history === undefined ? undefined : await updateHistory(path.resolve(baseDir, options.history), options.history, analysis, 'this run');
+    const history = options.history === undefined ? undefined : await updateHistory(path.resolve(baseDir, options.history), options.history, analysis, null);
     const written = await writeReport({
       analysis,
       title: options.title ?? path.basename(path.resolve(baseDir)),

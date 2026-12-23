@@ -88,7 +88,18 @@ describe('testdrift/reporter in a real run', () => {
     // One project of two: its tests are found in the baseline although Playwright renumbers them.
     expect(model.changes).toMatchObject({ inBoth: 5 });
     expect(model.problems.map((problem) => problem.newFailures)).toEqual([0, 0]);
-    expect(model.history?.runs).toHaveLength(2);
+    // Only the open run is called so; the file keeps no name for it.
+    expect(model.history?.runs.map((entry) => entry.label)).toEqual([null, 'this run']);
+    expect((JSON.parse(readFileSync(path.join(dir, 'history.json'), 'utf8')) as { runs: { label: unknown }[] }).runs.map((entry) => entry.label)).toEqual([null, null]);
+  }, 60_000);
+
+  it('saves that Playwright found no tests, so that the run is not taken for an empty shard', () => {
+    writeFileSync(path.join(dir, 'e.config.ts'), config(`{ outputFolder: 'nothing' }`));
+    expect(playwright('e.config.ts', '--grep', 'no such test').status).toBe(1);
+    const saved = readFileSync(path.join(dir, 'nothing', 'report.json'), 'utf8');
+    expect((JSON.parse(saved) as { errors: unknown }).errors).toEqual([{ message: 'Error: No tests found' }]);
+    expect(parseReport(saved)).toMatchObject({ tests: [], info: { errors: 1 } });
+    expect(readPage('nothing').model.verdict).toBe('FAIL');
   }, 60_000);
 
   it('can fail a run whose tests passed when the policy verdict is FAIL', () => {
