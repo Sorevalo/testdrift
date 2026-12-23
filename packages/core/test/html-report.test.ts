@@ -66,6 +66,11 @@ describe('mapping', () => {
     expect(run.stats).toEqual({ startTime: null, durationMs: 4321.5, expected: 1, skipped: 2, unexpected: 1, flaky: 1 });
   });
 
+  it('counts the errors that Playwright recorded outside of tests', () => {
+    expect(parse(htmlReport([])).info.errors).toBe(0);
+    expect(parse(htmlReport([], { errors: ['Error: No tests found'] })).info.errors).toBe(1);
+  });
+
   it('maps identity, file, title path, and status', () => {
     expect(run.tests.map((test) => [test.id, test.specId, test.file, test.titlePath.join(' › '), test.status])).toEqual([
       ['cart-1|chromium', 'cart-1', 'tests/cart.spec.ts', 'cart › items › adds an item', 'flaky'],

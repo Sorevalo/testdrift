@@ -300,6 +300,44 @@ describe('several reports of one run', () => {
     expect(contents).toEqual([['a', 'web'], ['b', 'api']]);
   });
 
+  describe('one of them without tests', () => {
+    /** Reports without a shard number, as every HTML report is. */
+    function reportsDir(reports: Readonly<Record<string, string>>): string {
+      const dir = tempDir();
+      for (const [name, text] of Object.entries(reports)) writeFileSync(path.join(dir, `${name}.json`), text);
+      return dir;
+    }
+    const some = syntheticReport([{ title: 'a' }]);
+    const none = syntheticReport([]);
+    const nothingFound = none.replace('"errors":[]', '"errors":[{"message":"Error: No tests found"}]');
+
+    it('is a shard that got none: it is named, and the rest is judged', async () => {
+      const dir = reportsDir({ one: some, two: none });
+      const named = 'testdrift: "two.json" has no tests.\n';
+      expect(await run(['check', 'one.json', 'two.json'], dir)).toMatchObject({ exitCode: 0, stderr: `${named}testdrift: PASS: no policy rule triggered (exit code 0).\n` });
+      expect(await run(['report', 'two.json', 'one.json'], dir)).toMatchObject({ exitCode: 0, stderr: named });
+      expect(readPage(path.join(dir, 'testdrift-report', 'index.html')).model.run.reports).toBe(2);
+      writeFileSync(path.join(dir, 'three.json'), none);
+      expect((await run(['check', 'one.json', 'two.json', 'three.json'], dir)).stderr).toContain('testdrift: "two.json" and "three.json" have no tests.\n');
+    });
+
+    it('is an error when Playwright found nothing to run there', async () => {
+      const dir = reportsDir({ api: some, ui: nothingFound });
+      expect(await run(['check', 'api.json', 'ui.json'], dir)).toMatchObject({
+        exitCode: 2,
+        stdout: '',
+        stderr: 'testdrift: error: No test ran in "ui.json", and Playwright recorded an error there. Check the test filter (--grep, --project, shard) and the test directory, or leave the report out.\n',
+      });
+    });
+
+    it('fails like a single empty report when no report has any', async () => {
+      const dir = reportsDir({ one: none, two: nothingFound });
+      const result = await run(['check', 'one.json', 'two.json'], dir);
+      expect(result).toMatchObject({ exitCode: 1, stderr: 'testdrift: FAIL: 1 FAIL rule and 0 WARN rules triggered (exit code 1).\n' });
+      expect(result.stdout).toContain('The report contains no tests');
+    });
+  });
+
   it('that share tests are different runs, and the message says what to do', async () => {
     const dir = tempDir();
     for (const name of ['old', 'new']) writeFileSync(path.join(dir, `${name}.json`), syntheticReport([{ title: 'a' }]));

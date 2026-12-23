@@ -188,6 +188,8 @@ A history file holds one outcome (passed, failed, flaky, skipped) and one latenc
 
 Several reports given at once are the parts of one run when they have no common test, started within six hours of each other, and, if they are numbered, belong to the same split. The joined run has every test, the added counts, and the time from the first start to the last end. Shards that no report covers are named; they do not change the verdict.
 
+A shard can end up without any test, for example when there are more shards than test files. Its JSON report has a shard number, an HTML report has none. A report without tests and without a number is a part of the only run that started around the same time, or of the only one in the same format when every shard wrote two. It is named, and the verdict is that of the joined run. It stays a run of its own when Playwright recorded an error in it: "No tests found" means that a filter matched nothing, and no other report may hide that. It also stays on its own when several runs are around it.
+
 ## Verdict
 
 Each policy rule compares an observed value with its threshold and triggers when the value is **greater than** the threshold. The verdict is `FAIL` when any `failOn` rule triggered, otherwise `WARN` when any `warnOn` rule triggered, otherwise `PASS`; compare rules join in only when a baseline is given. The policy format and its defaults are described by [`testdrift.policy.schema.json`](../testdrift.policy.schema.json).

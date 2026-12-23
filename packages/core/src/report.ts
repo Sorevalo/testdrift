@@ -86,6 +86,8 @@ export interface RunInfo {
   readonly reports: number;
   /** Shards that a merged run has no report for. */
   readonly missingShards: readonly number[];
+  /** How many errors Playwright recorded outside of tests, such as "No tests found". */
+  readonly errors: number;
 }
 
 export interface Shard {
@@ -266,6 +268,12 @@ export function readLine(object: JsonObject, key: string): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 
+/** The number of errors at the top level of a report; both formats keep them in a list. */
+export function countErrors(root: JsonObject): number {
+  const errors = getOwn(root, 'errors');
+  return Array.isArray(errors) ? errors.length : 0;
+}
+
 function textOf(value: unknown, key: string): string | null {
   if (!isJsonObject(value)) return null;
   const text = getOwn(value, key);
@@ -285,7 +293,7 @@ function linkOf(value: unknown, key: string): string | null {
  */
 export function readRunInfo(
   metadata: unknown,
-  base: { readonly playwrightVersion: string | null; readonly rootDir: string | null; readonly startMs: number | null; readonly workers: number | null },
+  base: Pick<RunInfo, 'playwrightVersion' | 'rootDir' | 'startMs' | 'workers' | 'errors'>,
   details: boolean,
 ): RunInfo {
   const actual = isJsonObject(metadata) ? getOwn(metadata, 'actualWorkers') : undefined;
@@ -427,6 +435,7 @@ export function readPlaywrightReport(value: unknown, subject = 'report', details
       rootDir,
       startMs: stats.startTime === null ? null : parseIsoTime(stats.startTime),
       workers: readLine(config, 'workers'),
+      errors: countErrors(root),
     },
     details,
   );

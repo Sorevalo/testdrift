@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { zipOf } from '../test/zip.js';
-import { SHOWCASE_DIR, chooseFile, expect, expectScreenshot, openAnalyzer, openReport, reportFolder, reportTitle, showView, test } from './support/fixtures.js';
+import { SHOWCASE_DIR, chooseFile, expect, expectScreenshot, openAnalyzer, openReport, readFixture, reportFolder, reportTitle, showView, test } from './support/fixtures.js';
 
 async function openFirstFailure(page: Page): Promise<void> {
   await showView(page, 'Tests');
@@ -61,6 +61,21 @@ test.describe('opening reports', { tag: '@smoke' }, () => {
     await expect(page.getByRole('tab', { name: 'History 2' })).toBeVisible();
     await showView(page, 'Changes');
     await expect(page.getByTestId('change-list')).toContainText('New failure');
+  });
+
+  test('three shards at once, one of them without tests, are one run', async ({ page }, testInfo) => {
+    // Without a number, like the HTML reports of shards.
+    const whole = JSON.parse(readFixture('healthy.json')) as { suites: unknown[] };
+    const shards = [whole.suites.slice(0, 2), [], whole.suites.slice(2)].map((suites, index) => {
+      const file = testInfo.outputPath(`shard-${String(index + 1)}.json`);
+      writeFileSync(file, JSON.stringify({ ...whole, suites }));
+      return file;
+    });
+    await openAnalyzer(page);
+    await openReport(page, shards, 'shard-1.json and 2 more reports');
+    await expect(page.getByTestId('report-notes')).toHaveText('3 reports without a common test are shown as one run. shard-2.json has no tests.');
+    await expect(page.getByTestId('verdict-badge')).toHaveText('PASS');
+    await expect(page.getByRole('tab', { name: 'Tests 25' })).toBeVisible();
   });
 
   test('a history file shows which tests drift', async ({ page }) => {

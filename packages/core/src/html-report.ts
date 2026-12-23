@@ -15,6 +15,7 @@ import {
   ATTEMPT_STATUSES,
   ShapeReader,
   TEST_STATUSES,
+  countErrors,
   firstLine,
   readLine,
   readRunInfo,
@@ -247,7 +248,7 @@ export function parsePlaywrightHtmlReport(text: string, options: ParseReportOpti
   const files = readFileReferences(reportReader, root, entries);
   const info = readRunInfo(
     getOwn(root, 'metadata'),
-    { playwrightVersion: null, rootDir: null, startMs: readTime(root, 'startTime'), workers: null },
+    { playwrightVersion: null, rootDir: null, startMs: readTime(root, 'startTime'), workers: null, errors: countErrors(root) },
     details,
   );
 

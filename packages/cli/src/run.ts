@@ -4,7 +4,7 @@ import { appendFile, writeFile } from 'node:fs/promises';
 import path, { resolve } from 'node:path';
 import { ParseError, renderJson, type Analysis, type Verdict } from '@sorevalo/testdrift-core';
 import { HELP_TEXT, STDIN_PATH, UsageError, parseArgs, quote, type CheckOptions, type OutputFormat, type ReportOptions } from './args.js';
-import { analyzeInputs, reportFolder, type ReportPart } from './analyze.js';
+import { analyzeInputs, quotedList, reportFolder, type ReportPart } from './analyze.js';
 import { SEARCHED_PLACES, findReport } from './find-report.js';
 import { capStepSummary, renderGithub } from './github.js';
 import { updateHistory } from './history.js';
@@ -100,6 +100,13 @@ async function warnIfIncomplete(io: CliIo, analysis: Analysis): Promise<void> {
   await io.writeStderr(`testdrift: ${paint('warning', 'yellow', colorEnabled(io))}: the run is not complete, no report covers ${missingShards.length === 1 ? 'shard' : 'shards'} ${missingShards.join(', ')}.\n`);
 }
 
+/** A shard can end up without tests. The reader learns which one, in case it was meant to have some. */
+async function nameEmptyReports(io: CliIo, parts: readonly ReportPart[]): Promise<void> {
+  const empty = parts.filter(({ run }) => run.tests.length === 0);
+  if (empty.length === 0 || empty.length === parts.length) return;
+  await io.writeStderr(`testdrift: ${quotedList(empty)} ${empty.length === 1 ? 'has' : 'have'} no tests.\n`);
+}
+
 async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis): Promise<void> {
   const output = render(options.format, analysis, io);
   if (options.out === undefined) {
@@ -127,8 +134,9 @@ async function writeOutputs(options: CheckOptions, io: CliIo, analysis: Analysis
 async function runCheck(options: CheckOptions, io: CliIo): Promise<ExitCode> {
   const reports = await reportPaths(options.reports, io);
   if (reports.includes(STDIN_PATH) && io.stdinIsTTY) throw new UsageError('--report - reads the report from standard input, but standard input is a terminal; pipe a report into testdrift.');
-  const { analysis } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: false, stdin: io.stdin });
+  const { analysis, parts } = await analyzeInputs({ cwd: io.cwd, reports, baseline: options.baseline, policy: options.policy, details: false, stdin: io.stdin });
   await writeOutputs(options, io, analysis);
+  await nameEmptyReports(io, parts);
   await warnIfIncomplete(io, analysis);
   const exitCode = exitCodeFor(analysis.evaluation.verdict, options.strict);
   await io.writeStderr(statusLine(analysis, exitCode, options, colorEnabled(io)));
@@ -169,6 +177,7 @@ async function runReport(options: ReportOptions, io: CliIo): Promise<ExitCode> {
     embed: options.singleFile,
     theme: options.theme,
   });
+  await nameEmptyReports(io, parts);
   await warnIfIncomplete(io, analysis);
   const color = colorEnabled(io);
   await io.writeStdout(reportSummary(written, { path: path.join(options.out, 'index.html'), paint: (text, name) => paint(text, name, color && io.stdoutIsTTY === true) }));

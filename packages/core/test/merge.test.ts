@@ -28,10 +28,11 @@ function isoAt(minute: number): string {
   return `2026-01-${two(5 + Math.floor(total / 1440))}T${two(Math.floor(total / 60) % 24)}:${two(total % 60)}:00.000Z`;
 }
 
-function runAt(minute: number, specs: readonly JsonRecord[], options: { shard?: [number, number]; durationMs?: number; workers?: number } = {}): PlaywrightRun {
-  const { shard, durationMs = 1000, workers = 2 } = options;
+function runAt(minute: number, specs: readonly JsonRecord[], options: { shard?: [number, number]; durationMs?: number; workers?: number; errors?: readonly string[] } = {}): PlaywrightRun {
+  const { shard, durationMs = 1000, workers = 2, errors = [] } = options;
   return readPlaywrightReport(
     report(specs, {
+      errors: errors.map((message) => ({ message })),
       config: { shard: shard === undefined ? null : { current: shard[0], total: shard[1] }, workers, version: '1.65.1' },
       stats: { startTime: isoAt(minute), duration: durationMs, expected: specs.length, skipped: 0, unexpected: 0, flaky: 0 },
     }),
@@ -73,9 +74,39 @@ describe('which reports are one run', () => {
     expect(groupReports([timeless(a, { current: 1, total: 2 }), timeless(b, { current: 2, total: 2 })])).toHaveLength(1);
   });
 
-  it('an empty report stays on its own, so its verdict is not hidden, unless it is a numbered shard', () => {
-    expect(groupReports([runAt(0, [a]), runAt(1, [])])).toHaveLength(2);
-    expect(groupReports([runAt(0, [a], { shard: [1, 2] }), runAt(1, [], { shard: [2, 2] })])).toHaveLength(1);
+  // An HTML report does not say which shard it is, so these have no number.
+  describe('an empty report', () => {
+    const noTestsFound = ['Error: No tests found'];
+
+    it('is the shard that got no tests, wherever it comes in the run', () => {
+      expect(names(groupReports([runAt(2, [b]), runAt(1, []), runAt(0, [a])]))).toEqual([['a', '', 'b']]);
+      expect(names(groupReports([runAt(0, []), runAt(1, [a])]))).toEqual([['', 'a']]);
+      expect(names(groupReports([runAt(0, [a]), runAt(1, []), runAt(2, [])]))).toEqual([['a', '', '']]);
+      expect(groupReports([runAt(0, [a], { shard: [1, 2] }), runAt(1, [], { shard: [2, 2] })])).toHaveLength(1);
+    });
+
+    it('stays on its own when Playwright found nothing to run, so that no other report hides it', () => {
+      expect(names(groupReports([runAt(0, [a]), runAt(1, [], { errors: noTestsFound })]))).toEqual([['a'], ['']]);
+      expect(names(groupReports([runAt(2, [b]), runAt(1, [a]), runAt(0, [], { errors: noTestsFound })]))).toEqual([[''], ['a', 'b']]);
+    });
+
+    it('stays on its own when it started hours apart, or when several runs are around it', () => {
+      expect(groupReports([runAt(0, [a]), runAt(7 * 60, [])])).toHaveLength(2);
+      expect(names(groupReports([runAt(0, [a]), runAt(31, []), runAt(30, [a])]))).toEqual([['a'], ['a'], ['']]);
+    });
+
+    it('belongs to the run of its own format when every shard wrote two', () => {
+      const html = (run: PlaywrightRun): PlaywrightRun => ({ ...run, format: 'html' });
+      const [one, two] = [runAt(0, [a], { shard: [1, 2] }), runAt(1, [], { shard: [2, 2] })];
+      const groups = groupReports([one, two, html({ ...one, shard: null }), html({ ...two, shard: null })]);
+      expect(groups.map((group) => group.map((run) => run.format))).toEqual([['json', 'json'], ['html', 'html']]);
+    });
+
+    it('joins the other empty ones when nothing ran anywhere', () => {
+      expect(groupReports([runAt(0, []), runAt(1, []), runAt(2, [])])).toHaveLength(1);
+      expect(groupReports([runAt(0, [], { errors: noTestsFound }), runAt(1, [], { errors: noTestsFound })])).toHaveLength(1);
+      expect(names(groupReports([runAt(0, [a]), runAt(1, [], { errors: noTestsFound }), runAt(2, [], { errors: noTestsFound })]))).toEqual([['a'], ['', '']]);
+    });
   });
 });
 

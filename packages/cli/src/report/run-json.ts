@@ -13,7 +13,7 @@ interface Location {
   readonly line: number;
   readonly column: number;
 }
-interface RunError {
+export interface RunError {
   readonly message?: string;
   readonly stack?: string;
   readonly value?: string;
@@ -72,6 +72,8 @@ export interface RunOutcome {
   readonly status: string;
   readonly startTime: Date;
   readonly duration: number;
+  /** What went wrong outside of tests, such as "No tests found". */
+  readonly errors: readonly RunError[];
 }
 
 type Json = Record<string, unknown>;
@@ -172,7 +174,7 @@ function runJson(config: RunConfig, root: RunSuite, outcome: RunOutcome, form: F
   return {
     config: { rootDir: form.rootDir, version: config.version, workers: config.workers, shard: config.shard ?? null, metadata: form.metadata },
     suites: root.suites.flatMap((project) => project.suites.map((file) => suiteJson(file, project.title, config.rootDir, form))),
-    errors: [],
+    errors: outcome.errors.map((error) => ({ message: form.text(error.message ?? error.value ?? '') })),
     stats: { startTime: outcome.startTime.toISOString(), duration: outcome.duration, expected: counts['expected'] ?? 0, skipped: counts['skipped'] ?? 0, unexpected: counts['unexpected'] ?? 0, flaky: counts['flaky'] ?? 0 },
   };
 }

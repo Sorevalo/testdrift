@@ -31,6 +31,28 @@ function belongs(group: Group, run: PlaywrightRun, keys: ReadonlySet<string>): b
   return true;
 }
 
+/** Puts an entry in its place by start time; without one it goes last. */
+function insertByStart<T>(list: T[], added: T, startOf: (entry: T) => number | null): void {
+  const start = startOf(added);
+  const later = start === null ? -1 : list.findIndex((entry) => (startOf(entry) ?? -Infinity) > start);
+  list.splice(later === -1 ? list.length : later, 0, added);
+}
+
+/**
+ * The run whose shard an empty report is: the only one around it, or the only
+ * one of its format when every shard wrote two. When Playwright recorded an
+ * error in it ("No tests found"), it is no shard, but a run in which nothing
+ * ran, and no other report may hide that.
+ */
+function runOfEmpty(groups: readonly Group[], run: PlaywrightRun): Group | undefined {
+  if (run.info.errors > 0) return undefined;
+  const around = groups.filter((group) => belongs(group, run, new Set()));
+  const [only, another] = around;
+  if (another === undefined) return only;
+  const [alike, second] = around.filter((group) => group.runs[0]?.format === run.format);
+  return second === undefined ? alike : undefined;
+}
+
 /**
  * Sorts reports into runs, oldest first. Reports without a common test that
  * started close together are parts of one run; everything else is a run of its
@@ -38,12 +60,18 @@ function belongs(group: Group, run: PlaywrightRun, keys: ReadonlySet<string>): b
  */
 export function groupReports(runs: readonly PlaywrightRun[]): PlaywrightRun[][] {
   const groups: Group[] = [];
+  // A shard can end up without any test. Its JSON report has a number; an HTML
+  // report has none, so it waits until the other reports are sorted.
+  const empty: PlaywrightRun[] = [];
   // Reports without a start time keep their order and stay on their own.
   const ordered = [...runs].sort((a, b) => (a.info.startMs === null || b.info.startMs === null ? 0 : compareNumbers(a.info.startMs, b.info.startMs)));
   for (const run of ordered) {
     const keys = keysOf(run);
-    // An empty report shares no test with any other, but says nothing about where it belongs either.
-    const group = keys.size === 0 && run.shard === null ? undefined : groups.find((candidate) => belongs(candidate, run, keys));
+    if (keys.size === 0 && run.shard === null) {
+      empty.push(run);
+      continue;
+    }
+    const group = groups.find((candidate) => belongs(candidate, run, keys));
     if (group === undefined) {
       groups.push({ runs: [run], keys });
       continue;
@@ -51,6 +79,13 @@ export function groupReports(runs: readonly PlaywrightRun[]): PlaywrightRun[][] 
     group.runs.push(run);
     for (const key of keys) group.keys.add(key);
   }
+  const apart: Group[] = [];
+  for (const run of empty) {
+    const group = runOfEmpty(groups, run) ?? apart.find((candidate) => belongs(candidate, run, new Set()));
+    if (group === undefined) apart.push({ runs: [run], keys: new Set() });
+    else insertByStart(group.runs, run, (entry) => entry.info.startMs);
+  }
+  for (const group of apart) insertByStart(groups, group, (entry) => entry.runs[0]?.info.startMs ?? null);
   return groups.map((group) => group.runs);
 }
 
@@ -138,6 +173,7 @@ export function mergeRuns(runs: readonly PlaywrightRun[]): PlaywrightRun {
       pullRequestUrl: firstKnown(runs, (info) => info.pullRequestUrl),
       buildUrl: firstKnown(runs, (info) => info.buildUrl),
       reports: sum(runs, (run) => run.info.reports),
+      errors: sum(runs, (run) => run.info.errors),
       missingShards: missingShards(runs),
     },
   };

@@ -64,11 +64,21 @@ async function withLocatedRoot(run: PlaywrightRun, cwd: string, report: string):
   return { ...run, info: { ...run.info, rootDir: resolve(await reportFolder(cwd, report), rootDir) } };
 }
 
+/** `"a", "b", and "c"`, as the user wrote them. */
+export function quotedList(parts: readonly ReportPart[]): string {
+  const names = parts.map((part) => quote(part.path));
+  return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1) ?? ''}`;
+}
+
 /** Several reports must be the parts of one run; runs that share tests are compared, not joined. */
 function inOneRun(parts: readonly ReportPart[]): readonly ReportPart[] {
   const groups = groupReports(parts.map((part) => part.run)).map((runs) => runs.flatMap((run) => parts.find((part) => part.run === run) ?? []));
   const [first = [], second] = groups;
   if (second !== undefined) {
+    const nothingRan = parts.filter(({ run }) => run.tests.length === 0 && run.info.errors > 0);
+    if (nothingRan.length > 0) {
+      throw new InputError(`No test ran in ${quotedList(nothingRan)}, and Playwright recorded an error there. Check the test filter (--grep, --project, shard) and the test directory, or leave the report out.`);
+    }
     const names = groups.map((group) => group.map((part) => quote(part.path)).join(' and '));
     throw new InputError(`These reports are ${String(groups.length)} different runs: ${names.join('; ')}. Pass the reports of one run, and another run with --baseline.`);
   }

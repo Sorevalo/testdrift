@@ -103,6 +103,13 @@ describe('parsePlaywrightReport', () => {
     expect(parsed.tests).toEqual([]);
   });
 
+  it('counts the errors that Playwright recorded outside of tests', () => {
+    expect(readPlaywrightReport(report([])).info.errors).toBe(0);
+    expect(readPlaywrightReport(report([], { errors: [{ message: 'Error: No tests found' }] })).info.errors).toBe(1);
+    // Never a reason to reject a report.
+    for (const errors of [undefined, null, 'x', {}]) expect(readPlaywrightReport(report([], { errors })).info.errors).toBe(0);
+  });
+
   it('parses JSON text end to end', () => {
     const parsed = parsePlaywrightReport(JSON.stringify(nestedReport()));
     expect(parsed.tests[0]?.id).toBe('x|chromium');

@@ -62,6 +62,14 @@ export interface SessionReport {
 
 const count = (value: number, noun: string): string => `${String(value)} ${value === 1 ? noun : `${noun}s`}`;
 
+/** Names the reports without tests, in case they were meant to have some. */
+function emptyNote(reports: readonly Parsed[]): readonly string[] {
+  const names = reports.filter(({ run }) => run.tests.length === 0).map(({ found }) => found.name);
+  if (names.length === 0) return [];
+  const list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1) ?? ''}`;
+  return [`${list} ${names.length === 1 ? 'has' : 'have'} no tests.`];
+}
+
 function openRun(parts: readonly Parsed[], label?: string): OpenRun {
   const run = mergeRuns(parts.map((part) => part.run));
   const attachmentsOf = new Map<string, AttachmentFiles>();
@@ -158,6 +166,8 @@ export class Session {
     const parts = detailed ? newest : newest.map(inFull);
     const earlier = runs.slice(0, -1).map((group) => openRun(group));
     const about = [...notes];
+    // An open run without tests says so itself.
+    if (newest.some(({ run }) => run.tests.length > 0)) about.unshift(...emptyNote(runs.flat()));
     if (parts.length > 1) about.unshift(`${count(parts.length, 'report')} without a common test are shown as one run.`);
     const previous = earlier.at(-1);
     if (previous !== undefined) about.unshift(`The newest of ${count(runs.length, 'run')} is open, compared with the one before it.`);

@@ -91,6 +91,15 @@ describe('testdrift/reporter in a real run', () => {
     expect(model.history?.runs).toHaveLength(2);
   }, 60_000);
 
+  it('saves that Playwright found no tests, so that the run is not taken for an empty shard', () => {
+    writeFileSync(path.join(dir, 'e.config.ts'), config(`{ outputFolder: 'nothing' }`));
+    expect(playwright('e.config.ts', '--grep', 'no such test').status).toBe(1);
+    const saved = readFileSync(path.join(dir, 'nothing', 'report.json'), 'utf8');
+    expect((JSON.parse(saved) as { errors: unknown }).errors).toEqual([{ message: 'Error: No tests found' }]);
+    expect(parseReport(saved)).toMatchObject({ tests: [], info: { errors: 1 } });
+    expect(readPage('nothing').model.verdict).toBe('FAIL');
+  }, 60_000);
+
   it('can fail a run whose tests passed when the policy verdict is FAIL', () => {
     for (const [name, options, status] of [['c', '{}', 0], ['d', '{ failOnVerdict: true }', 1]] as const) {
       writeFileSync(path.join(dir, `${name}.config.ts`), config(options));
