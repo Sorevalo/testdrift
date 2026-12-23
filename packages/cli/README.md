@@ -2,6 +2,8 @@
 
 **The Playwright report that shows what to fix, and a verdict for CI.** Part of [TestDrift](https://github.com/Sorevalo/testdrift).
 
+**[Open a Playwright report online](https://testdrift.sorevalo.com)**: drop the report folder, `index.html`, a JSON report, or the ZIP file from CI. Nothing to install, nothing is uploaded.
+
 ![The overview of a TestDrift report](https://raw.githubusercontent.com/Sorevalo/testdrift/main/docs/images/report-overview.png)
 
 - **`testdrift/reporter`** writes an interactive report at the end of every Playwright run, in place of the default HTML report.

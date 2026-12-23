@@ -3,11 +3,64 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>TestDrift · Playwright report viewer that shows what to fix</title>
+    <title>Playwright report viewer online: open HTML or ZIP · TestDrift</title>
     <meta
       name="description"
-      content="Playwright report viewer: failures grouped by cause, changes since another run, flaky tests, and a PASS / WARN / FAIL verdict. Runs locally, nothing is uploaded."
+      content="Open a Playwright HTML report, JSON file or CI ZIP in your browser. Failures grouped by cause, run comparison, flaky tests. Nothing is uploaded."
     />
+    <link rel="canonical" href="https://testdrift.sorevalo.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TestDrift" />
+    <meta property="og:title" content="Playwright report viewer online: open HTML or ZIP · TestDrift" />
+    <meta
+      property="og:description"
+      content="Open a Playwright HTML report, JSON file or CI ZIP in your browser. Failures grouped by cause, run comparison, flaky tests. Nothing is uploaded."
+    />
+    <meta property="og:url" content="https://testdrift.sorevalo.com/" />
+    <meta property="og:image" content="https://testdrift.sorevalo.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TestDrift: open a Playwright report and see what to fix. The example report shows 14 failed tests that come down to 7 problems."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "TestDrift",
+            "url": "https://testdrift.sorevalo.com/",
+            "publisher": {
+              "@type": "Organization",
+              "name": "Sorevalo",
+              "url": "https://sorevalo.com/"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "TestDrift",
+            "url": "https://testdrift.sorevalo.com/",
+            "description": "A report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky tests, and gives a PASS / WARN / FAIL verdict with the rules behind it.",
+            "image": "https://testdrift.sorevalo.com/og.png",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web",
+            "sameAs": [
+              "https://github.com/Sorevalo/testdrift",
+              "https://www.npmjs.com/package/testdrift"
+            ],
+            "publisher": {
+              "@type": "Organization",
+              "name": "Sorevalo",
+              "url": "https://sorevalo.com/"
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/app.css" />

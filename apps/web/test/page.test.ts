@@ -177,6 +177,10 @@ describe('policy fields', () => {
   });
 });
 
+const ICONS = `    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+`;
+
 describe('index.html', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const words = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -186,14 +190,14 @@ describe('index.html', () => {
     expect(html).toMatch(/<button id="theme-switch"[^>]*role="switch"[^>]*aria-checked="true"/);
   });
 
-  it('has no inline script, style element, or style attribute', () => {
-    for (const script of html.match(/<script\b[^>]*>/g) ?? []) expect(script).toMatch(/\bsrc="/);
+  it('has no inline script, style element, or style attribute; JSON-LD is data', () => {
+    for (const script of html.match(/<script\b[^>]*>/g) ?? []) expect(script).toMatch(/\bsrc="|^<script type="application\/ld\+json">$/);
     expect(html).not.toMatch(/<style\b/i);
     expect(html).not.toMatch(/\sstyle=/i);
   });
 
-  it('uses the favicon file for the tab icon and the header logo', () => {
-    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+  it('uses the favicon file for the tab icon and the header logo, with a PNG of it for search results', () => {
+    expect(html).toContain(ICONS);
     expect(html).toMatch(/<img src="\/favicon.svg"/);
   });
 
@@ -201,9 +205,31 @@ describe('index.html', () => {
     expect(words).toContain(
       'Open a Playwright report. See what to fix. TestDrift is a report viewer for Playwright tests. It groups failures by their cause, shows what changed since another run, finds flaky tests, and gives a PASS / WARN / FAIL verdict with the rules behind it. Nothing is uploaded: this page cannot make network requests.',
     );
-    // What a search engine shows.
-    expect(html).toMatch(/<meta\s+name="description"\s+content="Playwright report viewer: [^"]* PASS \/ WARN \/ FAIL verdict\. Runs locally, nothing is uploaded\."/);
     expect(words).toContain('The playwright-report folder, its index.html, a JSON report, or the ZIP file from your CI.');
+  });
+
+  it('shows in a search result what people look for: a Playwright report viewer online', () => {
+    expect(html).toContain('<title>Playwright report viewer online: open HTML or ZIP · TestDrift</title>');
+    expect(html).toMatch(
+      /<meta\s+name="description"\s+content="Open a Playwright HTML report, JSON file or CI ZIP in your browser\. Failures grouped by cause, run comparison, flaky tests\. Nothing is uploaded\."/,
+    );
+  });
+
+  it('tells search engines the name of the site, what it is, and who publishes it, without an offer or a rating', () => {
+    const data: unknown = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? 'null');
+    const publisher = { '@type': 'Organization', name: 'Sorevalo', url: 'https://sorevalo.com/' };
+    const common = { name: 'TestDrift', url: 'https://testdrift.sorevalo.com/', publisher };
+    expect(data).toMatchObject({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebSite', ...common },
+        { '@type': 'WebApplication', ...common, applicationCategory: 'DeveloperApplication' },
+      ],
+    });
+    expect(JSON.stringify(data)).not.toMatch(/"(?:offers|price\w*|aggregateRating|review\w*)":/i);
+    // What it says about TestDrift is also what the page says.
+    const description = /"description": "A (report viewer for Playwright tests\. [^"]*)"/.exec(html)?.[1] ?? 'no description';
+    expect(words).toContain(`TestDrift is a ${description}`);
   });
 
   it('accepts every form of a report in every report input, and only JSON for a policy', () => {
@@ -267,8 +293,9 @@ describe('static pages', () => {
     }
   });
 
-  it('open in Night and load only the stylesheet and the small page script', () => {
+  it('open in Night and load only the icons, the stylesheet, and the small page script', () => {
     for (const html of Object.values(pages)) {
+      expect(html).toContain(ICONS);
       expect(html).toMatch(/<html lang="en" data-theme="dark">/);
       expect([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0])).toEqual(['<script type="module" src="/src/page.ts">']);
       expect(html).toContain('<link rel="stylesheet" href="/src/styles.css" />');

@@ -29,6 +29,8 @@ const CONTENT_TYPES = new Map([
   ['.svg', 'image/svg+xml'],
   ['.json', 'application/json; charset=utf-8'],
   ['.txt', 'text/plain; charset=utf-8'],
+  ['.xml', 'application/xml'],
+  ['.png', 'image/png'],
 ]);
 
 const PAGES_CONFIG_FILES = new Set(['/_headers', '/_redirects', '/_routes.json']);

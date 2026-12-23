@@ -32,7 +32,7 @@ const PAYLOADS = [
   `{{constructor.constructor('alert(1)')()}} __proto__`,
 ] as const;
 
-const SITE_TITLE = 'TestDrift · Playwright report viewer that shows what to fix';
+const SITE_TITLE = 'Playwright report viewer online: open HTML or ZIP · TestDrift';
 
 interface HostileResult {
   error?: { message?: string };

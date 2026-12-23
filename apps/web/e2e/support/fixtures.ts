@@ -25,10 +25,11 @@ const CONNECTION_TYPES = new Set(['fetch', 'xhr', 'websocket', 'eventsource', 'p
 
 /** What a page of the site consists of, next to its logo. Pictures of a report never come from the site. */
 const PAGE_TYPES = new Set(['document', 'script', 'stylesheet']);
+const LOGO = new Set(['/favicon.svg', '/favicon.png']);
 
 function isPartOfSite(request: Request): boolean {
   const { protocol, pathname } = new URL(request.url());
-  return !protocol.startsWith('http') || PAGE_TYPES.has(request.resourceType()) || pathname === '/favicon.svg';
+  return !protocol.startsWith('http') || PAGE_TYPES.has(request.resourceType()) || LOGO.has(pathname);
 }
 
 export interface Guard {

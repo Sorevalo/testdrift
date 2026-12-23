@@ -1,18 +1,23 @@
 {
   "name": "testdrift",
   "version": "0.4.0",
-  "description": "A Playwright report that groups failures by cause: reporter, interactive HTML report, and a PASS / WARN / FAIL verdict for CI.",
+  "description": "Playwright reporter and HTML report viewer that shows what to fix: failures grouped by cause, flaky test history, run comparison, and a PASS / WARN / FAIL verdict for CI. Runs locally, nothing is uploaded.",
   "keywords": [
     "playwright",
     "playwright-reporter",
+    "playwright-report",
+    "playwright-html-report",
     "reporter",
     "html-report",
+    "report-viewer",
     "test-report",
+    "test-results",
     "flaky-tests",
+    "github-actions",
     "cli",
     "ci"
   ],
-  "homepage": "https://github.com/Sorevalo/testdrift/tree/main/packages/cli#readme",
+  "homepage": "https://testdrift.sorevalo.com",
   "bugs": {
     "url": "https://github.com/Sorevalo/testdrift/issues"
   },

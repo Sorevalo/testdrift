@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by "npm run sitemap". The checksum behind a date stands for the content that the page got on that day. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://testdrift.sorevalo.com/</loc>
+    <lastmod>2026-12-23</lastmod><!-- 12fb130bfb74 -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/privacy</loc>
+    <lastmod>2026-12-22</lastmod><!-- 7e2a17ef639d -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/terms</loc>
+    <lastmod>2026-12-22</lastmod><!-- fbf9e1f19a35 -->
+  </url>
+</urlset>
