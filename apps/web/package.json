@@ -12,6 +12,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@sorevalo/testdrift-core": "0.4.1"
+    "@sorevalo/testdrift-core": "0.4.2"
   }
 }
