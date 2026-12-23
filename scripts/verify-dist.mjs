@@ -9,10 +9,15 @@
  * - no `[FILL IN` placeholder, unless ALLOW_PLACEHOLDERS=1 (local use only);
  * - HTML has no inline script (a <script> without src, an on* handler, or a
  *   javascript: URL), no <style> element, and no style= attribute; JSON-LD,
- *   if present, escapes "<" as <;
+ *   if present, is valid JSON and escapes "<" as \u003c;
  * - HTML copy has no price words and no CSP directive names;
  * - every internal link is root-relative, uses a clean URL (/terms, not
  *   /terms.html), and resolves to a file in dist;
+ * - people can find and share every page (scripts/lib/pages.mjs): its content
+ *   is in the HTML, and it has a title and description of its own, one main
+ *   heading, its canonical address, Open Graph data with a 1200x630 picture, a
+ *   place in sitemap.xml with the date of its last change, and a link from
+ *   another page. Only 404.html is kept out of search results;
  * - the JavaScript contains none of the forbidden APIs, except entries in
  *   JS_ALLOW_LIST;
  * - assets/ holds scripts and stylesheets only: a picture or a data file there
@@ -29,11 +34,22 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { checkSearch, htmlTags } from './lib/pages.mjs';
 import { REPO_ROOT, isMainModule } from './lib/workspace.mjs';
 
 export const DEFAULT_DIST = path.join(REPO_ROOT, 'apps', 'web', 'dist');
 
-export const REQUIRED_FILES = Object.freeze(['_headers', 'index.html', 'terms.html', 'privacy.html', '404.html', 'favicon.svg']);
+export const REQUIRED_FILES = Object.freeze([
+  '_headers',
+  'index.html',
+  'terms.html',
+  'privacy.html',
+  '404.html',
+  'favicon.svg',
+  'og.png',
+  'robots.txt',
+  'sitemap.xml',
+]);
 
 export const BUDGETS = Object.freeze({
   indexHtmlBytes: 30_000,
@@ -132,32 +148,19 @@ export function checkPlaceholders(name, text) {
   return text.includes('[FILL IN') ? [`${name}: contains a [FILL IN placeholder`] : [];
 }
 
-/**
- * Collects the tags of an HTML document with their attributes. Good enough for
- * the HTML this repository writes; not a general HTML parser.
- * @param {string} html
- * @returns {{ tag: string, attrs: Map<string, string>, start: number, end: number }[]}
- */
-export function htmlTags(html) {
-  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, (comment) => ' '.repeat(comment.length));
-  const tags = [];
-  const tagPattern = /<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-  const attrPattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  for (const match of withoutComments.matchAll(tagPattern)) {
-    /** @type {Map<string, string>} */
-    const attrs = new Map();
-    for (const attr of (match[2] ?? '').matchAll(attrPattern)) {
-      const key = (attr[1] ?? '').toLowerCase();
-      if (key !== '') attrs.set(key, attr[2] ?? attr[3] ?? attr[4] ?? '');
-    }
-    tags.push({ tag: (match[1] ?? '').toLowerCase(), attrs, start: match.index, end: match.index + match[0].length });
+/** @param {string} text */
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
   }
-  return tags;
 }
 
 /**
- * Checks one HTML file for inline script and style, JSON-LD escaping, price
- * words, and CSP directive names.
+ * Checks one HTML file for inline script and style, JSON-LD, price words, and
+ * CSP directive names.
  * @param {string} name
  * @param {string} html
  * @returns {string[]}
@@ -178,6 +181,7 @@ export function checkHtml(name, html) {
       const close = html.indexOf('</script>', end);
       const body = html.slice(end, close === -1 ? undefined : close);
       if (body.includes('<')) problems.push(`${name}: JSON-LD must escape "<" as \\u003c`);
+      else if (!isJson(body)) problems.push(`${name}: JSON-LD is not valid JSON`);
     } else if (!attrs.has('src')) {
       problems.push(`${name}: inline <script> without src`);
     }
@@ -278,7 +282,7 @@ export function checkBudgets(files) {
   return { problems, sizes: { indexHtml, jsGzip, cssGzip, largest } };
 }
 
-const TEXT_EXTENSIONS = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '']);
+const TEXT_EXTENSIONS = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '.xml', '']);
 
 /**
  * Runs every check over a list of dist files.
@@ -300,7 +304,7 @@ export function verifyDist(files, { allowPlaceholders = false } = {}) {
     if (file.name.endsWith('.html')) problems.push(...checkHtml(file.name, text), ...checkLinks(file.name, text, names));
     if (file.name.endsWith('.js')) problems.push(...checkJs(file.name, text));
   }
-  problems.push(...checkAssets(names));
+  problems.push(...checkSearch(files), ...checkAssets(names));
   const budgets = checkBudgets(files);
   problems.push(...budgets.problems);
   return { problems, sizes: budgets.sizes };

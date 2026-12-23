@@ -23,6 +23,7 @@
     "dev:web": "tsc -b packages/core && npm run dev --workspace apps/web",
     "serve:web": "node scripts/serve-dist.mjs",
     "verify-dist": "node scripts/verify-dist.mjs",
+    "sitemap": "node scripts/sitemap.mjs",
     "e2e": "npm run build && npm run build:web && playwright test --config apps/web/playwright.config.ts",
     "typecheck": "tsc -b && tsc -p tsconfig.tooling.json && tsc -p packages/core/test && tsc -p packages/eslint-plugin/test && tsc -p packages/cli/test && tsc -p examples/demo && npm run typecheck --workspace apps/report-viewer && npm run typecheck --workspace apps/web",
     "lint": "eslint --max-warnings 0 .",

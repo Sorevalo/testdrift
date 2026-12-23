@@ -93,6 +93,9 @@ describe('the server', () => {
     writeFileSync(path.join(dist, 'terms.html'), '<p>terms</p>');
     writeFileSync(path.join(dist, '404.html'), '<p>not found</p>');
     writeFileSync(path.join(dist, 'assets', 'a.js'), 'export {};');
+    writeFileSync(path.join(dist, 'robots.txt'), 'User-agent: *');
+    writeFileSync(path.join(dist, 'sitemap.xml'), '<urlset/>');
+    writeFileSync(path.join(dist, 'og.png'), 'png');
     server = await startServer({ dist, port: 0 });
     const address = server.address();
     if (address === null || typeof address === 'string') throw new Error('no port');
@@ -114,6 +117,11 @@ describe('the server', () => {
     const asset = await fetch(`${base}/assets/a.js`);
     expect(asset.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
     expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  it('serves the files for search engines and shared links with their types', async () => {
+    const types = await Promise.all(['robots.txt', 'sitemap.xml', 'og.png'].map(async (name) => (await fetch(`${base}/${name}`)).headers.get('content-type')));
+    expect(types).toEqual(['text/plain; charset=utf-8', 'application/xml', 'image/png']);
   });
 
   it('redirects .html addresses and serves 404.html for unknown paths', async () => {

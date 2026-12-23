@@ -3,6 +3,8 @@
 // committed _headers file against the verbatim block in AGENTS.md §8.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PAGE_RULES, visibleHtml } from '../lib/pages.mjs';
+import { renderSitemap } from '../sitemap.mjs';
 import {
   BUDGETS,
   REQUIRED_FILES,
@@ -27,28 +29,90 @@ function file(name, content) {
   return { name, bytes: Buffer.isBuffer(content) ? content : Buffer.from(content) };
 }
 
-const PAGE = `<!doctype html>
+/**
+ * A page with everything that a search result and the preview of a shared link need.
+ * @param {string} address
+ * @param {string} title
+ */
+function page(address, title) {
+  return `<!doctype html>
 <html lang="en" data-theme="dark">
   <head>
+    <title>${title} · TestDrift</title>
+    <meta name="description" content="All about ${title}." />
+    <link rel="canonical" href="https://testdrift.sorevalo.com${address}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TestDrift" />
+    <meta property="og:title" content="${title} · TestDrift" />
+    <meta property="og:description" content="All about ${title}." />
+    <meta property="og:url" content="https://testdrift.sorevalo.com${address}" />
+    <meta property="og:image" content="https://testdrift.sorevalo.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A report" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script type="module" crossorigin src="/assets/index-a1.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-b2.css">
   </head>
   <body>
+    <main>
+      <h1>${title}</h1>
+      <p>${'Words that are there without a script. '.repeat(6)}</p>
+    </main>
     <a href="/">Home</a> <a href="/terms">Terms</a> <a href="/privacy#top">Privacy</a>
     <a href="mailto:support@sorevalo.com">support@sorevalo.com</a> <a href="https://github.com/Sorevalo/testdrift">Source</a>
   </body>
 </html>
 `;
+}
 
-function goodDist() {
+const NOT_FOUND = '<!doctype html><html lang="en"><head><title>Page not found</title><meta name="robots" content="noindex" /></head><body><a href="/">Home</a></body></html>';
+
+/**
+ * The first bytes of a PNG file, up to its size.
+ * @param {number} width
+ * @param {number} height
+ */
+function png(width, height) {
+  const header = Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\0\0\0\0\0', 'latin1');
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  return header;
+}
+
+/**
+ * A complete site. Its sitemap knows the given pages, so a changed page only
+ * has the problem that the change causes.
+ * @param {Record<string, string>} [changed] pages by file name
+ */
+function goodDist(changed = {}) {
+  const pages = Object.entries({
+    'index.html': page('/', 'Open a report'),
+    'terms.html': page('/terms', 'Terms'),
+    'privacy.html': page('/privacy', 'Privacy'),
+    '404.html': NOT_FOUND,
+    ...changed,
+  }).map(([name, html]) => ({ name, html }));
   return [
     file('_headers', HEADERS),
-    ...['index.html', 'terms.html', 'privacy.html', '404.html'].map((name) => file(name, PAGE)),
+    ...pages.map(({ name, html }) => file(name, html)),
     file('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    file('og.png', png(1200, 630)),
+    file('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: https://testdrift.sorevalo.com/sitemap.xml\n'),
+    file('sitemap.xml', renderSitemap(pages, '', '2026-12-23')),
     file('assets/index-a1.js', 'const evaluation = 1; document.createElement("p").textContent = String(evaluation);'),
     file('assets/index-b2.css', 'body { color: red; }'),
   ];
+}
+
+/**
+ * The same site with another content for one file.
+ * @param {string} name
+ * @param {(text: string) => string | Buffer} change
+ */
+function distWith(name, change) {
+  return goodDist().map((entry) => (entry.name === name ? file(name, change(entry.bytes.toString('utf8'))) : entry));
 }
 
 describe('_headers', () => {
@@ -73,11 +137,11 @@ describe('verifyDist', () => {
   it('accepts a complete, clean dist', () => {
     const { problems, sizes } = verifyDist(goodDist());
     expect(problems).toEqual([]);
-    expect(sizes.indexHtml).toBe(Buffer.byteLength(PAGE));
+    expect(sizes.indexHtml).toBe(Buffer.byteLength(page('/', 'Open a report')));
   });
 
-  it('requires every page, the favicon, and _headers', () => {
-    expect(REQUIRED_FILES).toEqual(['_headers', 'index.html', 'terms.html', 'privacy.html', '404.html', 'favicon.svg']);
+  it('requires every page, the favicon, the files for search engines and shared links, and _headers', () => {
+    expect(REQUIRED_FILES).toEqual(['_headers', 'index.html', 'terms.html', 'privacy.html', '404.html', 'favicon.svg', 'og.png', 'robots.txt', 'sitemap.xml']);
     const { problems } = verifyDist(goodDist().filter((entry) => entry.name !== 'privacy.html' && entry.name !== '_headers'));
     expect(problems).toContain('missing _headers');
     expect(problems).toContain('missing privacy.html');
@@ -86,10 +150,159 @@ describe('verifyDist', () => {
   });
 
   it('rejects placeholders unless ALLOW_PLACEHOLDERS is set', () => {
-    const dist = [...goodDist().filter((entry) => entry.name !== 'terms.html'), file('terms.html', PAGE.replace('Terms</a>', 'Terms</a> [FILL IN: city]'))];
+    const dist = distWith('terms.html', (html) => html.replace('Terms</a>', 'Terms</a> [FILL IN: city]'));
     expect(verifyDist(dist).problems).toEqual(['terms.html: contains a [FILL IN placeholder']);
     expect(verifyDist(dist, { allowPlaceholders: true }).problems).toEqual([]);
     expect(checkPlaceholders('a.js', 'const x = "[FILL IN";')).toEqual(['a.js: contains a [FILL IN placeholder']);
+  });
+});
+
+describe('pages that people can find and share', () => {
+  /** @param {(html: string) => string} change */
+  const problemsOfTerms = (change) => verifyDist(goodDist({ 'terms.html': change(page('/terms', 'Terms')) })).problems;
+  /** @param {string} name */
+  const withoutMeta = (name) => (/** @type {string} */ html) => html.replace(new RegExp(` *<meta (?:name|property)="${name}"[^>]*>\\n`), '');
+
+  it('need their content in the HTML, not in a script', () => {
+    const shell = problemsOfTerms((html) => html.replace(/<main>[\s\S]*<\/main>/, '<main><div id="root"></div></main>'));
+    expect(shell).toEqual([
+      'terms.html: needs exactly one visible <h1>',
+      'terms.html: <main> has 0 characters of text without JavaScript, at least 200 are needed',
+    ]);
+    const hidden = problemsOfTerms((html) => html.replace('<main>', '<main><div hidden>').replace('</main>', '</div></main>'));
+    expect(hidden).toEqual(shell);
+  });
+
+  it('need one main heading; one in a hidden part of the page does not count', () => {
+    expect(problemsOfTerms((html) => html.replace(/<h1>.*<\/h1>/, ''))).toEqual(['terms.html: needs exactly one visible <h1>']);
+    expect(problemsOfTerms((html) => html.replace('</h1>', '</h1><h1>Again</h1>'))).toEqual(['terms.html: needs exactly one visible <h1>']);
+    expect(problemsOfTerms((html) => html.replace('</h1>', '</h1><section hidden><div><h1>Another view</h1></div></section>'))).toEqual([]);
+  });
+
+  it('need a title of their own that fits and names the site', () => {
+    /** @param {string} title */
+    const titled = (title) => problemsOfTerms((html) => html.replaceAll('Terms · TestDrift', title));
+    expect(titled('')).toContain('terms.html: needs exactly one <title>');
+    expect(titled('Terms')).toEqual(['terms.html: the title does not name TestDrift']);
+    expect(titled(`${'x'.repeat(PAGE_RULES.titleCharacters - 'TestDrift'.length)}TestDrift`)).toEqual([]);
+    expect(titled(`${'x'.repeat(PAGE_RULES.titleCharacters - 'TestDrift'.length + 1)}TestDrift`)).toEqual(['terms.html: the title has 71 characters, at most 70 are shown']);
+    expect(titled('Open a report · TestDrift')).toEqual(['terms.html: has the title of index.html']);
+    expect(problemsOfTerms((html) => html.replace(/<title>.*<\/title>/, ''))).toContain('terms.html: needs exactly one <title>');
+  });
+
+  it('need a description of their own that fits', () => {
+    /** @param {string} description */
+    const described = (description) => problemsOfTerms((html) => html.replaceAll('All about Terms.', description));
+    expect(described('')).toContain('terms.html: needs exactly one description');
+    expect(described('x'.repeat(PAGE_RULES.descriptionCharacters))).toEqual([]);
+    expect(described('x'.repeat(PAGE_RULES.descriptionCharacters + 1))).toEqual(['terms.html: the description has 156 characters, at most 155 are shown']);
+    expect(described('All about Open a report.')).toEqual(['terms.html: has the description of index.html']);
+    expect(problemsOfTerms(withoutMeta('description'))).toContain('terms.html: needs exactly one description');
+  });
+
+  it('need their own clean address as the canonical one', () => {
+    const expected = ['terms.html: needs exactly one canonical address: https://testdrift.sorevalo.com/terms'];
+    expect(problemsOfTerms((html) => html.replace(/<link rel="canonical"[^>]*>/, ''))).toEqual(expected);
+    for (const address of ['https://testdrift.sorevalo.com/', 'https://testdrift.sorevalo.com/terms.html', '/terms']) {
+      expect(problemsOfTerms((html) => html.replace('rel="canonical" href="https://testdrift.sorevalo.com/terms"', `rel="canonical" href="${address}"`)), address).toEqual(expected);
+    }
+  });
+
+  it.each(['og:type', 'og:site_name', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card'])(
+    'need %s',
+    (name) => {
+      expect(problemsOfTerms(withoutMeta(name))).toEqual([`terms.html: needs exactly one ${name}`]);
+    },
+  );
+
+  it('say the same in a shared link as in a search result', () => {
+    expect(problemsOfTerms((html) => html.replace('og:title" content="Terms', 'og:title" content="Old terms'))).toEqual([
+      'terms.html: og:title is "Old terms · TestDrift", expected "Terms · TestDrift"',
+    ]);
+    expect(problemsOfTerms((html) => html.replace('og:url" content="https://testdrift.sorevalo.com/terms', 'og:url" content="https://testdrift.sorevalo.com/'))).toEqual([
+      'terms.html: og:url is "https://testdrift.sorevalo.com/", expected "https://testdrift.sorevalo.com/terms"',
+    ]);
+  });
+
+  it('need a picture of 1200x630 that the site serves', () => {
+    for (const picture of ['/og.png', 'og.png', 'https://example.com/og.png', 'https://testdrift.sorevalo.com/favicon.svg', 'https://testdrift.sorevalo.com/missing.png']) {
+      expect(problemsOfTerms((html) => html.replace('https://testdrift.sorevalo.com/og.png', picture)), picture).toEqual([
+        `terms.html: og:image "${picture}" is not a 1200x630 PNG file of this site`,
+      ]);
+    }
+    expect(verifyDist(distWith('og.png', () => png(630, 1200))).problems).toHaveLength(3);
+  });
+
+  it('need a link from another page', () => {
+    const alone = page('/alone', 'Alone');
+    expect(verifyDist(goodDist({ 'alone.html': alone })).problems).toEqual(['alone.html: no other page links to /alone']);
+    // A link from itself or from the 404 page does not help anybody to find it.
+    const link = '<a href="/alone">Alone</a></body>';
+    const found = { 'alone.html': alone.replace('</body>', link), '404.html': NOT_FOUND.replace('</body>', link) };
+    expect(verifyDist(goodDist(found)).problems).toEqual(['alone.html: no other page links to /alone']);
+    expect(verifyDist(goodDist({ 'alone.html': alone, 'terms.html': page('/terms', 'Terms').replace('</body>', link) })).problems).toEqual([]);
+  });
+
+  it('may not be kept out of search results, except the 404 page', () => {
+    expect(problemsOfTerms((html) => html.replace('</head>', '<meta name="robots" content="noindex, follow" /></head>'))).toContain('terms.html: noindex keeps the page out of search results');
+    expect(verifyDist(goodDist({ '404.html': NOT_FOUND.replace(/<meta name="robots"[^>]*>/, '') })).problems).toContain('404.html: needs noindex');
+  });
+
+  it('have a place in the sitemap, with the date of their last change', () => {
+    /** @param {(xml: string) => string} change */
+    const problems = (change) => verifyDist(distWith('sitemap.xml', change)).problems;
+    expect(problems((xml) => xml.replace(/ {2}<url>\s*<loc>[^<]*\/terms<\/loc>[\s\S]*?<\/url>\n/, ''))).toEqual(['sitemap.xml: /terms is missing; run "npm run sitemap"']);
+    for (const date of ['', '23.12.2026', '2026-13-01', '2026-12-32']) {
+      expect(problems((xml) => xml.replace('/terms</loc>\n    <lastmod>2026-12-23', `/terms</loc>\n    <lastmod>${date}`)), date).toEqual(['sitemap.xml: /terms has no date of its last change']);
+    }
+    expect(problems((xml) => xml.replace('</urlset>', '<url><loc>https://testdrift.sorevalo.com/old</loc><lastmod>2026-12-23</lastmod></url></urlset>'))).toEqual([
+      'sitemap.xml: https://testdrift.sorevalo.com/old is not a page of the site',
+    ]);
+  });
+
+  it('may not change without a new date in the sitemap', () => {
+    const stale = ['sitemap.xml: /terms has changed since 2026-12-23; run "npm run sitemap"'];
+    expect(verifyDist(distWith('terms.html', (html) => html.replace('Words', 'New words'))).problems).toEqual(stale);
+    expect(verifyDist(distWith('terms.html', (html) => html.replaceAll('All about', 'More about'))).problems).toEqual(stale);
+    // The header and other markup do not count as a change.
+    expect(verifyDist(distWith('terms.html', (html) => html.replace('<main>', '<main class="wide">').replace('Home</a>', 'Start</a>'))).problems).toEqual([]);
+  });
+
+  it('can be read by every crawler', () => {
+    expect(verifyDist(distWith('robots.txt', () => 'User-agent: *\nAllow: /\n')).problems).toEqual(['robots.txt: missing "Sitemap: https://testdrift.sorevalo.com/sitemap.xml"']);
+    expect(verifyDist(distWith('robots.txt', (text) => text.replace('Allow: /', 'Disallow: /'))).problems).toEqual([
+      'robots.txt: Disallow would hide pages, scripts, or styles from search engines',
+    ]);
+    // An empty Disallow allows everything.
+    expect(verifyDist(distWith('robots.txt', (text) => text.replace('Allow: /', 'Disallow:'))).problems).toEqual([]);
+  });
+
+  it('are read as a browser shows them before any script has run', () => {
+    expect(visibleHtml('<p>a</p><div hidden><div>b</div>c</div><p>d</p>')).toBe('<p>a</p><p>d</p>');
+    expect(visibleHtml('<input type="file" hidden><p>a</p><!-- b --><script type="application/ld+json">{}</script>')).toBe('<p>a</p>');
+  });
+});
+
+describe('npm run sitemap', () => {
+  const pages = [
+    { name: 'terms.html', html: page('/terms', 'Terms') },
+    { name: 'index.html', html: page('/', 'Open a report') },
+    { name: '404.html', html: NOT_FOUND },
+  ];
+  const first = renderSitemap(pages, '', '2026-12-21');
+
+  it('lists every page except the 404 page, in a fixed order', () => {
+    expect([...first.matchAll(/<loc>([^<]*)<\/loc>\s*<lastmod>([^<]*)</g)].map((match) => match.slice(1))).toEqual([
+      ['https://testdrift.sorevalo.com/', '2026-12-21'],
+      ['https://testdrift.sorevalo.com/terms', '2026-12-21'],
+    ]);
+  });
+
+  it('keeps the date of a page until its content changes', () => {
+    expect(renderSitemap(pages, first, '2027-01-05')).toBe(first);
+    const edited = pages.map((entry) => (entry.name === 'terms.html' ? { ...entry, html: entry.html.replace('Words', 'New words') } : entry));
+    const next = renderSitemap(edited, first, '2027-01-05');
+    expect([...next.matchAll(/<lastmod>([^<]*)</g)].map((match) => match[1])).toEqual(['2026-12-21', '2027-01-05']);
   });
 });
 
@@ -111,6 +324,7 @@ describe('checkHtml', () => {
   it('accepts JSON-LD only when "<" is escaped', () => {
     expect(checkHtml('a.html', '<script type="application/ld+json">{"name":"a\\u003cb"}</script>')).toEqual([]);
     expect(checkHtml('a.html', '<script type="application/ld+json">{"name":"a<b"}</script>')).toEqual(['a.html: JSON-LD must escape "<" as \\u003c']);
+    expect(checkHtml('a.html', '<script type="application/ld+json">{"name":"a",}</script>')).toEqual(['a.html: JSON-LD is not valid JSON']);
   });
 
   it('rejects price wording and allows "zero-dependency"', () => {
