@@ -2,6 +2,8 @@
 
 **The Playwright report that shows what to fix. Plus a verdict for CI and lint rules that keep tests honest.**
 
+**[Open a Playwright report online](https://testdrift.sorevalo.com)**: drop the report folder, `index.html`, a JSON report, or the ZIP file from CI. Nothing to install, nothing is uploaded.
+
 ![The overview of a TestDrift report: 14 failed tests come down to 7 problems, each with its cause](docs/images/report-overview.png)
 
 Playwright's own HTML report lists every failed test. TestDrift reads the same run and answers the questions that come first:
@@ -13,7 +15,6 @@ Playwright's own HTML report lists every failed test. TestDrift reads the same r
 
 Every failure opens with its code, screenshots, steps, and console output, and copies as a re-run command, a bug report, or a prompt for an AI assistant.
 
-- **Web app:** [testdrift.sorevalo.com](https://testdrift.sorevalo.com): drop a report, nothing is uploaded
 - **Author:** Milan Ivanović ([`@imilann`](https://github.com/imilann)) · Senior QA Engineer / QA Lead
 - **Contact:** `support@sorevalo.com` · **License:** MIT
 
