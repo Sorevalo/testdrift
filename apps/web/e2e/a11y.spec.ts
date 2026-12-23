@@ -1,7 +1,7 @@
 // Accessibility gate (AGENTS.md §8): axe-core reports no serious or critical
 // violation on any view, in Night and in Day.
 import path from 'node:path';
-import { HTML_REPORTS_DIR, THEMES, expect, openAnalyzer, openReport, seriousViolations, showView, test, useTheme } from './support/fixtures.js';
+import { HTML_REPORTS_DIR, STATIC_PAGES, THEMES, expect, openAnalyzer, openReport, seriousViolations, showView, test, useTheme } from './support/fixtures.js';
 
 for (const theme of THEMES) {
   test.describe(`axe in ${theme}`, { tag: '@a11y' }, () => {
@@ -53,11 +53,15 @@ for (const theme of THEMES) {
       expect(await seriousViolations(page)).toEqual([]);
     });
 
-    for (const address of ['/terms', '/privacy', '/404']) {
+    for (const address of [...STATIC_PAGES, '/404']) {
       test(address, async ({ page }) => {
         await page.goto(address);
         await useTheme(page, theme);
-        expect(await seriousViolations(page)).toEqual([]);
+        const violations = await seriousViolations(page);
+        // On a phone, long commands and tables scroll inside the page.
+        await page.setViewportSize({ width: 390, height: 844 });
+        violations.push(...(await seriousViolations(page)).map((violation) => `390 px: ${violation}`));
+        expect(violations).toEqual([]);
       });
     }
   });

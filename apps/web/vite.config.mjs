@@ -7,12 +7,21 @@ import { defineConfig } from 'vite';
 
 const root = import.meta.dirname;
 
-/** The static pages besides the analyzer, served at clean URLs (/terms, /privacy). */
-const STATIC_PAGES = ['terms', 'privacy'];
+/** The pages besides the analyzer, by their clean address: /terms is terms.html. */
+const STATIC_PAGES = [
+  'terms',
+  'privacy',
+  'reporter',
+  'guides',
+  'guides/open-playwright-report',
+  'guides/merge-playwright-reports',
+  'guides/playwright-flaky-tests',
+  'guides/playwright-github-actions',
+];
 
 /**
- * Dev server only: serves /terms and /privacy from their .html files, as
- * Cloudflare Pages and scripts/serve-dist.mjs do.
+ * Dev server only: serves /terms from terms.html, and so on, as Cloudflare
+ * Pages and scripts/serve-dist.mjs do.
  * @returns {import('vite').Plugin}
  */
 function cleanUrlsInDev() {
@@ -39,8 +48,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         index: path.join(root, 'index.html'),
-        terms: path.join(root, 'terms.html'),
-        privacy: path.join(root, 'privacy.html'),
+        ...Object.fromEntries(STATIC_PAGES.map((page) => [page, path.join(root, `${page}.html`)])),
         notFound: path.join(root, '404.html'),
       },
     },

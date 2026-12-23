@@ -10,7 +10,9 @@
  * - HTML has no inline script (a <script> without src, an on* handler, or a
  *   javascript: URL), no <style> element, and no style= attribute; JSON-LD,
  *   if present, is valid JSON and escapes "<" as \u003c;
- * - HTML copy has no price words and no CSP directive names;
+ * - HTML copy has no price words and no CSP directive names, except in the
+ *   code examples of the guides;
+ * - pictures load with the page: nothing may be requested after that;
  * - every internal link is root-relative, uses a clean URL (/terms, not
  *   /terms.html), and resolves to a file in dist;
  * - people can find and share every page (scripts/lib/pages.mjs): its content
@@ -44,6 +46,8 @@ export const REQUIRED_FILES = Object.freeze([
   'index.html',
   'terms.html',
   'privacy.html',
+  'reporter.html',
+  'guides.html',
   '404.html',
   'favicon.svg',
   'favicon.png',
@@ -64,6 +68,16 @@ const PRICE_WORDS = /\b(?:prices?|pricing|free|costs?|euros?|eur|usd|rsd)\b|[€
 
 /** CSP directive names belong in headers, docs, and tests, never in the UI (AGENTS.md §8). */
 const CSP_DIRECTIVES = /\b(?:default|script|style|img|worker|connect|font|media|object|frame|child|manifest)-src\b|\b(?:base-uri|form-action|frame-ancestors)\b/i;
+
+/**
+ * The copy of a page. The code examples of the guides do not count: a GitHub
+ * Actions expression starts with a dollar sign (AGENTS.md §1).
+ * @param {string} name
+ * @param {string} html
+ */
+function copyOf(name, html) {
+  return name.startsWith('guides/') ? html.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/g, '') : html;
+}
 
 /**
  * Forbidden APIs in the shipped JavaScript, matched as exact tokens so that
@@ -160,8 +174,8 @@ function isJson(text) {
 }
 
 /**
- * Checks one HTML file for inline script and style, JSON-LD, price words, and
- * CSP directive names.
+ * Checks one HTML file for inline script and style, JSON-LD, pictures that load
+ * later, price words, and CSP directive names.
  * @param {string} name
  * @param {string} html
  * @returns {string[]}
@@ -176,6 +190,7 @@ export function checkHtml(name, html) {
       if (/^on[a-z]+$/.test(key)) problems.push(`${name}: inline event handler ${key}= on <${tag}>`);
       if (/^\s*javascript:/i.test(value)) problems.push(`${name}: javascript: URL in ${key}= on <${tag}>`);
     }
+    if (attrs.get('loading')?.toLowerCase() === 'lazy') problems.push(`${name}: loading="lazy" on <${tag}>, but nothing may be requested after the page has loaded`);
     if (tag !== 'script') continue;
     const type = (attrs.get('type') ?? '').toLowerCase();
     if (type === 'application/ld+json') {
@@ -187,9 +202,10 @@ export function checkHtml(name, html) {
       problems.push(`${name}: inline <script> without src`);
     }
   }
-  const price = PRICE_WORDS.exec(html);
+  const copy = copyOf(name, html);
+  const price = PRICE_WORDS.exec(copy);
   if (price !== null) problems.push(`${name}: price wording "${price[0]}"`);
-  const directive = CSP_DIRECTIVES.exec(html);
+  const directive = CSP_DIRECTIVES.exec(copy);
   if (directive !== null) problems.push(`${name}: CSP directive name "${directive[0]}" in page copy`);
   return problems;
 }

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Playwright in GitHub Actions: summary and annotations · TestDrift</title>
+    <meta
+      name="description"
+      content="A workflow that shows failed Playwright tests at their line in the pull request, one annotation for each cause, and a summary of the run."
+    />
+    <link rel="canonical" href="https://testdrift.sorevalo.com/guides/playwright-github-actions" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="TestDrift" />
+    <meta property="og:title" content="Playwright in GitHub Actions: summary and annotations · TestDrift" />
+    <meta
+      property="og:description"
+      content="A workflow that shows failed Playwright tests at their line in the pull request, one annotation for each cause, and a summary of the run."
+    />
+    <meta property="og:url" content="https://testdrift.sorevalo.com/guides/playwright-github-actions" />
+    <meta property="og:image" content="https://testdrift.sorevalo.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TestDrift: open a Playwright report and see what to fix. The example report shows 14 failed tests that come down to 7 problems."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/guides.css" />
+    <script type="module" src="/src/page.ts"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <span class="brand-title">TestDrift</span>
+        </a>
+        <nav class="site-nav" aria-label="Tools">
+          <a href="/#/overview" data-view="report">Report</a>
+          <a href="/#/spec-scan" data-view="spec-scan">Spec Scan</a>
+          <a href="/guides">Guides</a>
+        </nav>
+        <div class="header-actions">
+          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
+          <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="true" aria-label="Night theme">
+            <span class="theme-switch-knob" aria-hidden="true">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" focusable="false">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <article class="doc guide">
+        <h1>Playwright in GitHub Actions: summary and annotations</h1>
+        <p class="doc-meta">Milan Ivanović, Senior QA Engineer · Checked with Playwright 1.65.1 · December 23, 2026</p>
+        <p class="lead">
+          A red check says that something failed, and the rest is in a log. One more step puts each failure at its line in the pull request, and a summary
+          on the page of the run.
+        </p>
+
+        <h2>The workflow</h2>
+        <pre tabindex="0"><code># .github/workflows/playwright.yml
+name: Playwright
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run the tests
+        run: npx playwright test
+      - name: TestDrift
+        if: ${{ !cancelled() }}
+        run: npx testdrift check --format github
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report</code></pre>
+        <p>
+          Install it once with <code>npm install --save-dev testdrift</code>. The step reads the report that Playwright wrote, so the configuration needs
+          the <code>html</code> reporter, or the <code>json</code> reporter with an output file. It needs no token and no permission to write.
+        </p>
+        <p>Playwright ends with an error when a test fails. The condition on the last two steps lets them run all the same.</p>
+
+        <h2>One annotation for each cause</h2>
+        <img src="/images/github-annotation.png" width="1600" height="1033" alt="A pull request on GitHub. Below the failing line of cart.spec.ts, an annotation names the cause, two more tests that fail for it, and the command that runs all three again" />
+        <p>
+          This is <a href="https://github.com/Sorevalo/testdrift/pull/18/files">a real pull request</a>. Its cart forgets the shipping, so three tests
+          fail for one reason. There is one annotation: the cause, the other two tests, and the command that runs the three again.
+        </p>
+        <p>
+          Playwright has a <code>github</code> reporter of its own. It writes an annotation for every failed attempt. GitHub keeps
+          <a href="https://docs.github.com/en/rest/checks/runs">at most 10 errors of a step</a>, so in a bad run the rest is not shown. The same three
+          tests with one retry:
+        </p>
+        <div class="guide-scroll" role="region" aria-label="Annotations compared" tabindex="0">
+          <table>
+            <tr><td></td><th scope="col">Errors</th><th scope="col">Names the common cause</th></tr>
+            <tr><td>Playwright's <code>github</code> reporter</td><td>6</td><td>No</td></tr>
+            <tr><td><code>testdrift check --format github</code></td><td>1</td><td>Yes</td></tr>
+          </table>
+        </div>
+
+        <h2>The summary</h2>
+        <p>The page of the run starts with what to fix. Below it are the policy and the numbers.</p>
+        <pre tabindex="0"><code>TestDrift verdict: FAIL
+3 of 7 tests failed, and they come down to 1 problem.
+
+The problem to fix
+1. getByTestId('total') toHaveText: expected "30.60", received "25.60" (3 tests)
+   - cart.spec.ts › adds shipping to the total
+   - cart.spec.ts › keeps the total after a reload
+   - checkout.spec.ts › asks for the same total
+
+Run the failed tests again:
+npx playwright test cart.spec.ts:8 cart.spec.ts:13 checkout.spec.ts:3</code></pre>
+
+        <h2>The report itself</h2>
+        <p>
+          The last step keeps <code>playwright-report</code> as a ZIP file on the page of the run. Download it and drop it on TestDrift as it is, without
+          unpacking it. <a href="/guides/open-playwright-report">More ways to open it</a>
+        </p>
+        <p><a class="open-report" href="/">Open a report</a></p>
+
+        <h2>How strict it is</h2>
+        <p>
+          The step fails when a test failed, when a test was skipped without a reason, and when no test ran at all. Flaky tests, many
+          retries, and very slow tests are warnings; with <code>--strict</code> they fail it too. The limits are in
+          <a href="https://github.com/Sorevalo/testdrift/blob/main/packages/cli/README.md#policy">a policy file</a> that you can change.
+        </p>
+
+        <h2>More machines, more runs</h2>
+        <p>
+          Tests on several machines: <a href="/guides/merge-playwright-reports">merge the reports first</a>. Tests that fail now and then:
+          <a href="/guides/playwright-flaky-tests">keep a history of the runs</a>.
+        </p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p class="legal">
+          © 2026 TestDrift · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

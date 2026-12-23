@@ -1,7 +1,7 @@
 // Main-thread logic that needs no DOM (message guards, the Worker client,
 // policy fields, addresses) and static checks of the page markup, including
-// the static pages (Terms, Privacy, 404).
-import { readFileSync } from 'node:fs';
+// the static pages (Terms, Privacy, the guides, 404).
+import { readFileSync, readdirSync } from 'node:fs';
 import { DEFAULT_POLICY, parsePolicy, type Policy } from '@sorevalo/testdrift-core';
 import { describe, expect, it } from 'vitest';
 import { AnalyzerClient, Latest, type WorkerPort } from '../src/client.js';
@@ -177,6 +177,8 @@ describe('policy fields', () => {
   });
 });
 
+const GUIDES = readdirSync(new URL('../guides/', import.meta.url)).map((name) => `guides/${name}`);
+
 const ICONS = `    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 `;
@@ -283,21 +285,22 @@ describe('static pages', () => {
   const index = read('index.html');
   const block = (html: string, tag: 'header' | 'footer'): string => new RegExp(`<${tag} class="site-${tag}">[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
   const pages = { terms: read('terms.html'), privacy: read('privacy.html'), notFound: read('404.html') };
+  const all = ['terms.html', 'privacy.html', '404.html', 'reporter.html', 'guides.html', ...GUIDES].map((name) => ({ name, html: read(name) }));
 
   it('share the header and footer of the analyzer, byte for byte', () => {
     expect(block(index, 'header')).not.toBe('');
     expect(block(index, 'footer')).not.toBe('');
-    for (const html of Object.values(pages)) {
-      expect(block(html, 'header')).toBe(block(index, 'header'));
-      expect(block(html, 'footer')).toBe(block(index, 'footer'));
+    for (const { name, html } of all) {
+      expect(block(html, 'header'), name).toBe(block(index, 'header'));
+      expect(block(html, 'footer'), name).toBe(block(index, 'footer'));
     }
   });
 
-  it('open in Night and load only the icons, the stylesheet, and the small page script', () => {
-    for (const html of Object.values(pages)) {
-      expect(html).toContain(ICONS);
-      expect(html).toMatch(/<html lang="en" data-theme="dark">/);
-      expect([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0])).toEqual(['<script type="module" src="/src/page.ts">']);
+  it('open in Night and load only the icons, the stylesheets, and the small page script', () => {
+    for (const { name, html } of all) {
+      expect(html, name).toContain(ICONS);
+      expect(html, name).toMatch(/<html lang="en" data-theme="dark">/);
+      expect([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]), name).toEqual(['<script type="module" src="/src/page.ts">']);
       expect(html).toContain('<link rel="stylesheet" href="/src/styles.css" />');
       expect(html).not.toMatch(/<style\b|\sstyle=/i);
     }
@@ -325,7 +328,51 @@ describe('static pages', () => {
     expect(pages.notFound).toContain('<a href="/">Back to the analyzer</a>');
   });
 
-  it('have no price wording', () => {
-    for (const html of Object.values(pages)) expect(html).not.toMatch(/\b(price|pricing|free|cost|euro|eur|usd|rsd)\b|€|\$/i);
+  it('have no price wording outside the code examples of the guides', () => {
+    for (const { name, html } of all) {
+      const copy = name.startsWith('guides/') ? html.replace(/<pre\b[\s\S]*?<\/pre>/g, '') : html;
+      expect(copy, name).not.toMatch(/\b(price|pricing|free|cost|euro|eur|usd|rsd)\b|€|\$/i);
+    }
+  });
+});
+
+describe('the guides and /reporter', () => {
+  const read = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  const list = read('guides.html');
+  const articles = [...GUIDES, 'reporter.html'].map((name) => ({ name, html: read(name) }));
+
+  it('are all on the list, and nothing else is', () => {
+    const listed = [...(/<ul class="guide-list">[\s\S]*?<\/ul>/.exec(list)?.[0] ?? '').matchAll(/<a href="([^"]+)">/g)].map((match) => match[1]);
+    expect(listed.sort()).toEqual(articles.map(({ name }) => `/${name.replace('.html', '')}`).sort());
+  });
+
+  it('say who checked them, with which version of Playwright, and when', () => {
+    for (const { name, html } of articles) {
+      expect(html, name).toMatch(/<p class="doc-meta">Milan Ivanović, Senior QA Engineer · Checked with Playwright \d+\.\d+\.\d+ · [A-Z][a-z]+ \d{1,2}, \d{4}<\/p>/);
+    }
+  });
+
+  it('describe every picture and know its size, so that the text does not jump while it loads', () => {
+    for (const { name, html } of articles) {
+      const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? '';
+      for (const [tag] of main.matchAll(/<img\b[^>]*>/g)) {
+        const [, file = '', width, height, alt = ''] = /^<img src="\/(images\/[\w-]+\.png)" width="(\d+)" height="(\d+)" alt="([^"]+)" \/>$/.exec(tag) ?? [];
+        const bytes = readFileSync(new URL(`../public/${file}`, import.meta.url));
+        expect([String(bytes.readUInt32BE(16)), String(bytes.readUInt32BE(20))], `${name}: ${tag}`).toEqual([width, height]);
+        expect(alt.length, `${name}: ${tag}`).toBeGreaterThan(40);
+      }
+    }
+  });
+
+  it('show the same picture of the report as the README', () => {
+    const [site, readme] = ['../public/images/report-overview.png', '../../../docs/images/report-overview.png'].map((file) => readFileSync(new URL(file, import.meta.url)));
+    expect(readme?.equals(site ?? Buffer.alloc(0))).toBe(true);
+  });
+
+  it('let the keyboard scroll what can be wider than a phone', () => {
+    for (const { name, html } of articles) {
+      for (const [tag] of html.matchAll(/<pre\b[^>]*>/g)) expect(tag, name).toBe('<pre tabindex="0">');
+      for (const [tag] of html.matchAll(/<div class="guide-scroll"[^>]*>/g)) expect(tag, name).toMatch(/ role="region" aria-label(?:ledby)?="[^"]+" tabindex="0">$/);
+    }
   });
 });

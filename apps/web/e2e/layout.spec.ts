@@ -2,7 +2,7 @@
 // one thing at a time, and the
 // footer is one line on wide screens and may wrap on narrow ones.
 import type { Locator, Page } from '@playwright/test';
-import { expect, hasNoHorizontalOverflow, openAnalyzer, showView, test } from './support/fixtures.js';
+import { STATIC_PAGES, expect, hasNoHorizontalOverflow, openAnalyzer, showView, test } from './support/fixtures.js';
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -68,7 +68,7 @@ for (const viewport of VIEWPORTS) {
       expect(await hasNoHorizontalOverflow(page), 'Spec Scan').toBe(true);
     });
 
-    for (const path of ['/terms', '/privacy', '/404']) {
+    for (const path of [...STATIC_PAGES, '/404']) {
       test(`${path} fits the viewport`, async ({ page }) => {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -95,6 +95,19 @@ test.describe('on a phone', { tag: '@layout' }, () => {
     await page.getByRole('button', { name: 'Back to the list' }).click();
     await expect(list).toBeVisible();
     await expect(page.getByTestId('test-detail')).toBeHidden();
+  });
+});
+
+test.describe('header', { tag: '@layout' }, () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('the logo, three links, and the switch fit in one line of a small phone', async ({ page }) => {
+    await page.goto('/');
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('link')).toHaveText(['TestDrift', 'Report', 'Spec Scan', 'Guides']);
+    const middles = await header.getByRole('link').or(header.getByRole('switch')).evaluateAll((nodes) => nodes.map((node) => Math.round((node.getBoundingClientRect().top + node.getBoundingClientRect().bottom) / 2)));
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2);
+    expect(await hasNoHorizontalOverflow(page)).toBe(true);
   });
 });
 

@@ -99,12 +99,20 @@ With more shards than test files, one can end up without tests. It is named on s
 The history file is small JSON: one letter and one duration per test and run, at most 50 runs. Keep it wherever the next run can read it, for example in a CI cache:
 
 ```yaml
-- uses: actions/cache@v6
+- uses: actions/cache/restore@v6
   with:
     path: .testdrift
-    key: testdrift-${{ github.ref_name }}-${{ github.run_id }}
-    restore-keys: testdrift-${{ github.ref_name }}-
+    key: testdrift-${{ github.run_id }}
+    restore-keys: testdrift-
+- run: npx playwright test
+- uses: actions/cache/save@v6
+  if: ${{ !cancelled() }}
+  with:
+    path: .testdrift
+    key: testdrift-${{ github.run_id }}
 ```
+
+The usual `actions/cache` saves only when the job passes, so it would lose every run with a failed test.
 
 ## The verdict
 

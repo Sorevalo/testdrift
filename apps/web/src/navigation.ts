@@ -8,6 +8,18 @@ export function viewOf(hash: string): View {
   return /^#\/?spec-scan(?:\?|$)/.test(hash) ? 'spec-scan' : 'report';
 }
 
+/**
+ * A report of one's own lives in this page only, and going back would not
+ * bring it back. While one is open, the guides and the legal pages open in a
+ * new tab.
+ */
+export function openPagesBesideReport(ownReport: boolean): void {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('.site-nav a:not([data-view]), .site-footer a[href^="/"]')) {
+    link.target = ownReport ? '_blank' : '';
+    link.title = ownReport ? 'Opens in a new tab, so that your report stays open' : '';
+  }
+}
+
 export interface NavigationOptions {
   readonly links: readonly HTMLAnchorElement[];
   readonly panels: Readonly<Record<View, HTMLElement>>;

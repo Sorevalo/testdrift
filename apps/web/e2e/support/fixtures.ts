@@ -23,13 +23,29 @@ const CLI = path.join(REPO_ROOT, 'packages', 'cli', 'dist', 'cli.js');
 /** Request types that open a connection from script; the CSP forbids all of them. */
 const CONNECTION_TYPES = new Set(['fetch', 'xhr', 'websocket', 'eventsource', 'ping']);
 
+/** The guides, by their address. */
+export const GUIDES = [
+  '/guides/merge-playwright-reports',
+  '/guides/open-playwright-report',
+  '/guides/playwright-flaky-tests',
+  '/guides/playwright-github-actions',
+] as const;
+/** Every page around the analyzer that search engines may show. */
+export const STATIC_PAGES = ['/guides', ...GUIDES, '/privacy', '/reporter', '/terms'] as const;
+
 /** What a page of the site consists of, next to its logo. Pictures of a report never come from the site. */
 const PAGE_TYPES = new Set(['document', 'script', 'stylesheet']);
 const LOGO = new Set(['/favicon.svg', '/favicon.png']);
 
+/** A guide has pictures of its own; the analyzer has none. */
+function isPictureOfGuide(request: Request): boolean {
+  const page = new URL(request.frame().url()).pathname;
+  return (page === '/reporter' || page.startsWith('/guides/')) && /^\/images\/[\w-]+\.png$/.test(new URL(request.url()).pathname);
+}
+
 function isPartOfSite(request: Request): boolean {
   const { protocol, pathname } = new URL(request.url());
-  return !protocol.startsWith('http') || PAGE_TYPES.has(request.resourceType()) || LOGO.has(pathname);
+  return !protocol.startsWith('http') || PAGE_TYPES.has(request.resourceType()) || LOGO.has(pathname) || isPictureOfGuide(request);
 }
 
 export interface Guard {
