@@ -2,8 +2,12 @@
 // The release workflow contract (AGENTS.md §3) and the helpers behind it:
 // dispatch-only trigger, a build job without OIDC that checks, tests, and packs,
 // a publish job in the `release` environment that only publishes the uploaded
-// tarballs, an exact npm version, the version-exists guard, and the publish order.
-import { readFileSync } from 'node:fs';
+// tarballs, an exact npm version, the version-exists guard, the publish order,
+// and a last job that only tags the commit and creates the GitHub Release.
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkNpmReleaseVersion, readNpmReleaseVersion } from '../check-pins.mjs';
 import { interpretNpmView } from '../check-release.mjs';
@@ -47,16 +51,19 @@ const PACKAGES_IN_ORDER = ['sorevalo-testdrift-core', 'sorevalo-eslint-plugin-te
 describe('release.yml', () => {
   const build = jobSection(release, 'build');
   const publish = jobSection(release, 'publish');
+  const githubRelease = jobSection(release, 'github-release');
 
   it('runs only when dispatched by hand, from main', () => {
     expect(release).toMatch(/^on:\n {2}workflow_dispatch:\n\n/m);
     expect(build).toContain("    if: github.ref == 'refs/heads/main'\n");
     expect(publish).toContain("    if: github.ref == 'refs/heads/main'\n");
+    expect(githubRelease).toContain("    if: github.ref == 'refs/heads/main'\n");
   });
 
-  it('has a build job and a publish job that needs it', () => {
-    expect(release.match(/^ {2}[a-z-]+:$/gm)).toEqual(['  build:', '  publish:']);
+  it('has a build job, a publish job that needs it, and a release job that needs both', () => {
+    expect(release.match(/^ {2}[a-z-]+:$/gm)).toEqual(['  build:', '  publish:', '  github-release:']);
     expect(publish).toContain('    needs: build\n');
+    expect(githubRelease).toContain('    needs: [build, publish]\n');
   });
 
   it('grants id-token: write and the release environment only to the publish job', () => {
@@ -66,6 +73,35 @@ describe('release.yml', () => {
     expect(publish).toContain('    permissions:\n      contents: read\n      id-token: write\n');
     expect(publish).toContain('    environment: release\n');
     expect(build).toContain('    permissions:\n      contents: read\n    outputs:');
+  });
+
+  it('lets only the last job write to the repository, and lets it do nothing else', () => {
+    expect(release.match(/contents: write/g)).toHaveLength(1);
+    expect(githubRelease).toContain('    permissions:\n      contents: write\n    steps:');
+    expect(githubRelease).not.toMatch(/id-token|environment:|uses:|npm (?:ci|publish)|npx|node /);
+    expect(githubRelease.match(/ {8}run: /g)).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform === 'win32')('tags the released commit and writes notes with links to the packages', () => {
+    const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(githubRelease)?.[1]?.replace(/^ {10}/gm, '') ?? 'exit 9';
+    const dir = mkdtempSync(path.join(tmpdir(), 'testdrift-release-'));
+    try {
+      // Stands in for GitHub's command-line tool: prints what it was asked to do.
+      writeFileSync(path.join(dir, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$@"\necho "--- notes"\ncat\n');
+      chmodSync(path.join(dir, 'gh'), 0o755);
+      const env = { PATH: `${dir}:${process.env['PATH'] ?? ''}`, VERSION: '1.2.3', GITHUB_SHA: 'abc123' };
+      const { status, stdout, stderr } = spawnSync('bash', ['-eo', 'pipefail', '-c', script], { env, encoding: 'utf8' });
+      expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+      const [command = '', notes = ''] = stdout.split('--- notes\n');
+      expect(command.trim().split('\n')).toEqual(
+        ['release', 'create', 'v1.2.3', '--target', 'abc123', '--title', 'TestDrift 1.2.3', '--generate-notes', '--notes-file', '-'],
+      );
+      expect(notes).toMatch(/^ {4}npm install --save-dev testdrift@1\.2\.3\n\n- /);
+      for (const name of Object.values(PUBLISHED_NAMES)) expect(notes).toContain(`[${name}](https://www.npmjs.com/package/${name}/v/1.2.3)`);
+      expect(notes).toContain('(https://testdrift.sorevalo.com)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('upgrades npm to an exact NPM_RELEASE_VERSION in both jobs, never @latest', () => {

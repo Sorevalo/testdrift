@@ -1,13 +1,17 @@
 name: Release
 
 # Publishes the three packages to npm with Trusted Publishing (OIDC) and
-# provenance (AGENTS.md §3). Started by hand from the Actions tab only.
+# provenance, then tags the commit and creates a GitHub Release (AGENTS.md §3).
+# Started by hand from the Actions tab only.
 #
-# Two jobs, so that no dev dependency ever runs with an OIDC token:
+# Three jobs, so that no dev dependency ever runs with an OIDC token or with
+# write access to the repository:
 # - build: checks, tests, builds, and packs the three tarballs. No id-token,
 #   no environment.
 # - publish: waits for the `release` environment's reviewer, then only
 #   downloads those tarballs and publishes them. No checkout, no npm ci.
+# - github-release: once everything is on npm, one `gh` command creates the
+#   tag and the release. No id-token, no checkout, nothing installed.
 #
 # The first version of each package is published manually by the owner,
 # because a trusted publisher can only be configured for a package that already
@@ -180,3 +184,30 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         working-directory: ${{ runner.temp }}/tarballs
         run: npm publish "./testdrift-${VERSION}.tgz" --provenance --access public
+
+  # The only job that may write to the repository. If it fails, the packages
+  # are on npm already: re-run this job alone.
+  github-release:
+    name: Tag and GitHub Release
+    needs: [build, publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # GitHub adds the pull requests merged since the previous release below
+      # these notes.
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" --target "${GITHUB_SHA}" --title "TestDrift ${VERSION}" --generate-notes --notes-file - <<EOF
+              npm install --save-dev testdrift@${VERSION}
+
+          - On npm, with provenance: [testdrift](https://www.npmjs.com/package/testdrift/v/${VERSION}), [@sorevalo/testdrift-core](https://www.npmjs.com/package/@sorevalo/testdrift-core/v/${VERSION}), and [@sorevalo/eslint-plugin-testdrift](https://www.npmjs.com/package/@sorevalo/eslint-plugin-testdrift/v/${VERSION})
+          - Without installing anything: [open a Playwright report online](https://testdrift.sorevalo.com)
+
+          EOF
