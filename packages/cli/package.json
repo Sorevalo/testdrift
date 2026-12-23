@@ -1,6 +1,6 @@
 {
   "name": "testdrift",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Playwright reporter and HTML report viewer that shows what to fix: failures grouped by cause, flaky test history, run comparison, and a PASS / WARN / FAIL verdict for CI. Runs locally, nothing is uploaded.",
   "keywords": [
     "playwright",
@@ -63,6 +63,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@sorevalo/testdrift-core": "0.4.0"
+    "@sorevalo/testdrift-core": "0.4.1"
   }
 }
