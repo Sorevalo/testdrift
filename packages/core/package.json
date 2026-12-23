@@ -1,6 +1,6 @@
 {
   "name": "@sorevalo/testdrift-core",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Deterministic Playwright JSON or HTML report parsing, metrics, and policy evaluation. Pure TypeScript with zero runtime dependencies.",
   "keywords": [
     "playwright",

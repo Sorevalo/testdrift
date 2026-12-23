@@ -153,12 +153,16 @@ Run the failed tests again:
         <p>An HTML report does not say it, so there TestDrift cannot tell either. A shard writes a JSON report like this:</p>
         <pre tabindex="0"><code>PLAYWRIGHT_JSON_OUTPUT_NAME=shard-1.json npx playwright test --shard=1/3 --reporter=json</code></pre>
 
-        <h2>When TestDrift finds different runs</h2>
+        <h2>When TestDrift stops</h2>
         <h3><code>These reports are 2 different runs</code></h3>
         <p>
-          Either a test is in two of the reports, for example because a shard ran twice, or one HTML report has no tests at all: with more shards than
-          test files, a shard can stay empty. Leave that report out. To see what changed between two runs, name the older one with
-          <code>--baseline</code>.
+          A test is in two of the reports, for example because a shard ran twice. Leave one of them out. To see what changed between two runs, name the
+          older one with <code>--baseline</code>.
+        </p>
+        <h3><code>No test ran in "shard-2", and Playwright recorded an error there</code></h3>
+        <p>
+          The filter on that machine matched no test. Correct it, or leave the report out. A shard that is empty only because there are more shards than
+          test files is no error: since version 0.4.2, TestDrift names it and joins the rest.
         </p>
 
         <h2 id="which">Which one to use</h2>
