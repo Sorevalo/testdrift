@@ -51,6 +51,7 @@ function page(address, title) {
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A report" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script type="module" crossorigin src="/assets/index-a1.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-b2.css">
@@ -98,6 +99,7 @@ function goodDist(changed = {}) {
     file('_headers', HEADERS),
     ...pages.map(({ name, html }) => file(name, html)),
     file('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    file('favicon.png', png(96, 96)),
     file('og.png', png(1200, 630)),
     file('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: https://testdrift.sorevalo.com/sitemap.xml\n'),
     file('sitemap.xml', renderSitemap(pages, '', '2026-12-23')),
@@ -140,8 +142,19 @@ describe('verifyDist', () => {
     expect(sizes.indexHtml).toBe(Buffer.byteLength(page('/', 'Open a report')));
   });
 
-  it('requires every page, the favicon, the files for search engines and shared links, and _headers', () => {
-    expect(REQUIRED_FILES).toEqual(['_headers', 'index.html', 'terms.html', 'privacy.html', '404.html', 'favicon.svg', 'og.png', 'robots.txt', 'sitemap.xml']);
+  it('requires every page, the icons, the files for search engines and shared links, and _headers', () => {
+    expect(REQUIRED_FILES).toEqual([
+      '_headers',
+      'index.html',
+      'terms.html',
+      'privacy.html',
+      '404.html',
+      'favicon.svg',
+      'favicon.png',
+      'og.png',
+      'robots.txt',
+      'sitemap.xml',
+    ]);
     const { problems } = verifyDist(goodDist().filter((entry) => entry.name !== 'privacy.html' && entry.name !== '_headers'));
     expect(problems).toContain('missing _headers');
     expect(problems).toContain('missing privacy.html');
@@ -268,6 +281,22 @@ describe('pages that people can find and share', () => {
     expect(verifyDist(distWith('terms.html', (html) => html.replace('<main>', '<main class="wide">').replace('Home</a>', 'Start</a>'))).problems).toEqual([]);
   });
 
+  it('show the same date as the sitemap', () => {
+    /** @param {string} date */
+    const terms = (date) => page('/terms', 'Terms').replace('</h1>', `</h1><p class="doc-meta">Last updated: ${date}</p>`);
+    const dist = goodDist({ 'terms.html': terms('December 5, 2026') });
+    expect(verifyDist(dist).problems).toEqual([]);
+    expect(dist.find((entry) => entry.name === 'sitemap.xml')?.bytes.toString()).toContain('/terms</loc>\n    <lastmod>2026-12-05<');
+    const other = dist.map((entry) => (entry.name === 'terms.html' ? file(entry.name, terms('November 30, 2026')) : entry));
+    expect(verifyDist(other).problems).toEqual(['sitemap.xml: /terms has the date 2026-12-05, but the page shows 2026-11-30; run "npm run sitemap"']);
+  });
+
+  it('have an icon that Google can show next to a search result', () => {
+    for (const icon of [png(48, 48), png(96, 64), '<svg xmlns="http://www.w3.org/2000/svg"></svg>']) {
+      expect(verifyDist(distWith('favicon.png', () => icon)).problems).toEqual(['favicon.png: is not a 96x96 PNG file']);
+    }
+  });
+
   it('can be read by every crawler', () => {
     expect(verifyDist(distWith('robots.txt', () => 'User-agent: *\nAllow: /\n')).problems).toEqual(['robots.txt: missing "Sitemap: https://testdrift.sorevalo.com/sitemap.xml"']);
     expect(verifyDist(distWith('robots.txt', (text) => text.replace('Allow: /', 'Disallow: /'))).problems).toEqual([
@@ -303,6 +332,34 @@ describe('npm run sitemap', () => {
     const edited = pages.map((entry) => (entry.name === 'terms.html' ? { ...entry, html: entry.html.replace('Words', 'New words') } : entry));
     const next = renderSitemap(edited, first, '2027-01-05');
     expect([...next.matchAll(/<lastmod>([^<]*)</g)].map((match) => match[1])).toEqual(['2026-12-21', '2027-01-05']);
+  });
+
+  describe('for a page that shows a date', () => {
+    /**
+     * @param {string} date
+     * @param {string} [words]
+     */
+    const dated = (date, words = 'Words') => [
+      { name: 'terms.html', html: page('/terms', 'Terms').replace('</h1>', `</h1><p class="doc-meta">Last updated: ${date}</p>`).replace('Words', words) },
+    ];
+    const before = renderSitemap(dated('December 17, 2026'), '', '2026-12-23');
+    /** @param {string} xml */
+    const dateIn = (xml) => /<lastmod>([^<]*)</.exec(xml)?.[1];
+
+    it('takes that date, also when only the date was corrected', () => {
+      expect(dateIn(before)).toBe('2026-12-17');
+      expect(dateIn(renderSitemap(dated('December 22, 2026'), before, '2027-01-05'))).toBe('2026-12-22');
+    });
+
+    it('refuses a changed page that still shows its old date', () => {
+      expect(() => renderSitemap(dated('December 17, 2026', 'New words'), before, '2027-01-05')).toThrow(
+        "the content has changed, so write today's date (2027-01-05) on the page first: terms.html (shows 2026-12-17)",
+      );
+      expect(dateIn(renderSitemap(dated('January 5, 2027', 'New words'), before, '2027-01-05'))).toBe('2027-01-05');
+      // A second change on the same day.
+      const today = renderSitemap(dated('January 5, 2027', 'New words'), before, '2027-01-05');
+      expect(dateIn(renderSitemap(dated('January 5, 2027', 'Newer words'), today, '2027-01-05'))).toBe('2027-01-05');
+    });
   });
 });
 

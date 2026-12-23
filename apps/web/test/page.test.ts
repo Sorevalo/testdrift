@@ -177,6 +177,10 @@ describe('policy fields', () => {
   });
 });
 
+const ICONS = `    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+`;
+
 describe('index.html', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const words = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -192,8 +196,8 @@ describe('index.html', () => {
     expect(html).not.toMatch(/\sstyle=/i);
   });
 
-  it('uses the favicon file for the tab icon and the header logo', () => {
-    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+  it('uses the favicon file for the tab icon and the header logo, with a PNG of it for search results', () => {
+    expect(html).toContain(ICONS);
     expect(html).toMatch(/<img src="\/favicon.svg"/);
   });
 
@@ -289,8 +293,9 @@ describe('static pages', () => {
     }
   });
 
-  it('open in Night and load only the stylesheet and the small page script', () => {
+  it('open in Night and load only the icons, the stylesheet, and the small page script', () => {
     for (const html of Object.values(pages)) {
+      expect(html).toContain(ICONS);
       expect(html).toMatch(/<html lang="en" data-theme="dark">/);
       expect([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0])).toEqual(['<script type="module" src="/src/page.ts">']);
       expect(html).toContain('<link rel="stylesheet" href="/src/styles.css" />');

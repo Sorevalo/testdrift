@@ -23,6 +23,11 @@ export const PAGE_RULES = Object.freeze({
 /** The page for addresses that do not exist: the only one that search engines leave out. */
 const NOT_FOUND_PAGE = '404.html';
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The date below the heading of a page, as in `<p class="doc-meta">Last updated: December 22, 2026</p>`. */
+const SHOWN_DATE = new RegExp(`(<p class="doc-meta">[^<]*?)\\b(${MONTHS.join('|')}) (\\d{1,2}), (\\d{4})\\b`);
+
 /** Elements without an end tag. */
 const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 
@@ -89,6 +94,17 @@ function mainOf(html) {
 }
 
 /**
+ * The date that a page shows, as YYYY-MM-DD; undefined for a page without one.
+ * @param {string} html
+ */
+function shownDate(html) {
+  const match = SHOWN_DATE.exec(html);
+  if (match === null) return undefined;
+  const [, , month = '', day = '', year = ''] = match;
+  return `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+/**
  * What a page says about itself.
  * @param {string} html
  */
@@ -108,6 +124,7 @@ export function readPage(html) {
     noindex: (meta.get('robots') ?? []).some((value) => /\bnoindex\b/i.test(value)),
     headings: [...visible.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((match) => textOf(match[1] ?? '')),
     text: textOf(mainOf(visible)),
+    date: shownDate(html),
     links: new Set(tags.filter(({ tag }) => tag === 'a').map(({ attrs }) => (attrs.get('href') ?? '').replace(/[?#].*$/, ''))),
   };
 }
@@ -125,13 +142,14 @@ export function pageAddress(name) {
 /**
  * A short checksum of what people and search engines read on a page: its title,
  * its description, and the text, links, and pictures of its <main>. The header,
- * the footer, and other markup may change without a new date in the sitemap.
+ * the footer, and other markup may change without a new date, and the date that
+ * the page shows is not a change by itself.
  * @param {string} html
  * @returns {string}
  */
 export function contentChecksum(html) {
   const { titles, meta } = readPage(html);
-  const main = mainOf(html);
+  const main = mainOf(html).replace(SHOWN_DATE, '$1');
   const addresses = htmlTags(main).flatMap(({ attrs }) => ['href', 'src', 'alt'].flatMap((key) => attrs.get(key) ?? []));
   return createHash('sha256')
     .update(JSON.stringify([titles, meta.get('description') ?? [], textOf(main), addresses]))
@@ -248,6 +266,9 @@ export function checkSearch(files) {
     if (entry === undefined) problems.push(`sitemap.xml: ${address} is missing; run "npm run sitemap"`);
     else if (!/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(entry.lastmod)) problems.push(`sitemap.xml: ${address} has no date of its last change`);
     else if (entry.checksum !== checksum) problems.push(`sitemap.xml: ${address} has changed since ${entry.lastmod}; run "npm run sitemap"`);
+    else if (page.date !== undefined && page.date !== entry.lastmod) {
+      problems.push(`sitemap.xml: ${address} has the date ${entry.lastmod}, but the page shows ${page.date}; run "npm run sitemap"`);
+    }
   }
 
   const known = new Set(pages.map(({ address }) => SITE + address));
@@ -256,6 +277,10 @@ export function checkSearch(files) {
   }
   const notFound = byName.get(NOT_FOUND_PAGE);
   if (notFound !== undefined && !readPage(String(notFound)).noindex) problems.push(`${NOT_FOUND_PAGE}: needs noindex`);
+
+  // The icon next to a search result.
+  const icon = pngSize(byName.get('favicon.png'));
+  if (icon?.width !== '96' || icon.height !== '96') problems.push('favicon.png: is not a 96x96 PNG file');
 
   const robots = String(byName.get('robots.txt') ?? '');
   if (!robots.split(/\r?\n/).includes(`Sitemap: ${SITE}/sitemap.xml`)) problems.push(`robots.txt: missing "Sitemap: ${SITE}/sitemap.xml"`);

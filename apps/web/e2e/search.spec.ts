@@ -38,6 +38,28 @@ test.describe('search engines', { tag: '@smoke' }, () => {
   });
 });
 
+test('the PNG icon for search results is the same picture as the SVG logo', { tag: '@smoke' }, async ({ page }) => {
+  await page.goto('/terms');
+  const difference = await page.evaluate(async () => {
+    const pixelsOf = async (address: string): Promise<Uint8ClampedArray> => {
+      const picture = new Image();
+      picture.src = address;
+      await picture.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (context === null) throw new Error('no canvas');
+      context.drawImage(picture, 0, 0, 96, 96);
+      return context.getImageData(0, 0, 96, 96).data;
+    };
+    const [svg, png] = await Promise.all([pixelsOf('/favicon.svg'), pixelsOf('/favicon.png')]);
+    return svg.reduce((sum, value, index) => sum + Math.abs(value - (png[index] ?? 0)), 0) / svg.length;
+  });
+  // Of 255 per channel. If this fails after a change of the logo: node scripts/gen-favicon.mjs
+  expect(difference).toBeLessThan(0.5);
+});
+
 test.describe('without JavaScript', { tag: '@smoke' }, () => {
   test.use({ javaScriptEnabled: false });
 

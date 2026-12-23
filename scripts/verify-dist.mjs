@@ -46,6 +46,7 @@ export const REQUIRED_FILES = Object.freeze([
   'privacy.html',
   '404.html',
   'favicon.svg',
+  'favicon.png',
   'og.png',
   'robots.txt',
   'sitemap.xml',
