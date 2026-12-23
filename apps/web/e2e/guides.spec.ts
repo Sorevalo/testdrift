@@ -1,7 +1,8 @@
 // The guides and /reporter: the header leads to them, they lead to the
 // analyzer, and they keep the promise of the site that nothing is requested
 // once a page has loaded.
-import { GUIDES, STATIC_PAGES, expect, test, useTheme } from './support/fixtures.js';
+import path from 'node:path';
+import { GUIDES, HTML_REPORTS_DIR, STATIC_PAGES, expect, openAnalyzer, openReport, test, useTheme } from './support/fixtures.js';
 
 const ARTICLES = [...GUIDES, '/reporter'];
 
@@ -19,6 +20,22 @@ test.describe('guides', { tag: '@smoke' }, () => {
     await page.goto('/guides/open-playwright-report');
     await page.getByRole('link', { name: 'Open a report' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open a Playwright report. See what to fix.');
+  });
+
+  test('open beside a report of your own, which stays open', async ({ page }) => {
+    await openAnalyzer(page);
+    await openReport(page, path.join(HTML_REPORTS_DIR, 'flaky.html'), 'flaky.html');
+    for (const [name, address] of [
+      ['Guides', '/guides'],
+      ['Privacy', '/privacy'],
+    ] as const) {
+      const opening = page.context().waitForEvent('page');
+      await page.getByRole('link', { name, exact: true }).click();
+      const beside = await opening;
+      await expect(beside).toHaveURL(address);
+      await beside.close();
+    }
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('flaky.html');
   });
 
   test('a slash at the end leads to the page', async ({ page }) => {
