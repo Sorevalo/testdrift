@@ -198,8 +198,22 @@ button.theme-switch {
   }
 }
 @media (max-width: 640px) {
+  /* Tight enough for the three links and the switch on a screen of 360 px. */
   .header-inner {
-    gap: 8px 12px;
+    gap: 8px 5px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand-title {
+    font-size: 15px;
+  }
+  .site-nav {
+    gap: 0;
+  }
+  .site-nav a {
+    padding-inline: 5px;
+    font-size: 13px;
   }
   .site-footer {
     font-size: 0.75rem;

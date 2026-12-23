@@ -11,6 +11,7 @@ import { Latest, type AnalyzerClient } from './client.js';
 import { byId } from './dom.js';
 import { renderError } from './error-box.js';
 import { onPicked, wireFilePicker } from './files.js';
+import { openPagesBesideReport } from './navigation.js';
 import { isSampleName, type InputFile, type ReportInput, type SampleName, type SourcesView, type WorkerRequest } from './protocol.js';
 
 type Files = readonly InputFile[] | Promise<readonly InputFile[]>;
@@ -155,6 +156,7 @@ export class ReportPage {
     this.#notes.textContent = sources.notes.join(' ');
     this.#notes.hidden = sources.notes.length === 0;
     document.body.dataset.report = sources.sample === null ? 'own' : 'example';
+    openPagesBesideReport(sources.sample === null);
     // Tells several open reports apart in the tabs of the browser.
     document.title = sources.sample === null ? `${model.verdict} · ${model.title}` : this.#siteTitle;
     if (this.#viewer === null) {

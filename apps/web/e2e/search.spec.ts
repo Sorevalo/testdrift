@@ -2,10 +2,10 @@
 // (AGENTS.md §8). scripts/verify-dist.mjs checks the files; these tests ask the
 // server for them and read the pages in a browser that runs no script.
 import type { Page } from '@playwright/test';
-import { expect, openAnalyzer, test } from './support/fixtures.js';
+import { STATIC_PAGES, expect, openAnalyzer, test } from './support/fixtures.js';
 
 const SITE = 'https://testdrift.sorevalo.com';
-const PAGES = ['/', '/privacy', '/terms'];
+const PAGES = ['/', ...STATIC_PAGES];
 
 /** The canonical address and the picture that the page names in its head. */
 async function headOf(page: Page): Promise<{ canonical: string | null | undefined; picture: string | null | undefined }> {

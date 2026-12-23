@@ -61,7 +61,7 @@ function page(address, title) {
       <h1>${title}</h1>
       <p>${'Words that are there without a script. '.repeat(6)}</p>
     </main>
-    <a href="/">Home</a> <a href="/terms">Terms</a> <a href="/privacy#top">Privacy</a>
+    <a href="/">Home</a> <a href="/guides">Guides</a> <a href="/reporter">Reporter</a> <a href="/terms">Terms</a> <a href="/privacy#top">Privacy</a>
     <a href="mailto:support@sorevalo.com">support@sorevalo.com</a> <a href="https://github.com/Sorevalo/testdrift">Source</a>
   </body>
 </html>
@@ -92,6 +92,8 @@ function goodDist(changed = {}) {
     'index.html': page('/', 'Open a report'),
     'terms.html': page('/terms', 'Terms'),
     'privacy.html': page('/privacy', 'Privacy'),
+    'reporter.html': page('/reporter', 'Reporter'),
+    'guides.html': page('/guides', 'Guides'),
     '404.html': NOT_FOUND,
     ...changed,
   }).map(([name, html]) => ({ name, html }));
@@ -148,6 +150,8 @@ describe('verifyDist', () => {
       'index.html',
       'terms.html',
       'privacy.html',
+      'reporter.html',
+      'guides.html',
       '404.html',
       'favicon.svg',
       'favicon.png',
@@ -243,7 +247,8 @@ describe('pages that people can find and share', () => {
         `terms.html: og:image "${picture}" is not a 1200x630 PNG file of this site`,
       ]);
     }
-    expect(verifyDist(distWith('og.png', () => png(630, 1200))).problems).toHaveLength(3);
+    const problems = verifyDist(distWith('og.png', () => png(630, 1200))).problems;
+    expect(problems.map((problem) => problem.split(':')[0]).sort()).toEqual(['guides.html', 'index.html', 'privacy.html', 'reporter.html', 'terms.html']);
   });
 
   it('need a link from another page', () => {
@@ -254,6 +259,15 @@ describe('pages that people can find and share', () => {
     const found = { 'alone.html': alone.replace('</body>', link), '404.html': NOT_FOUND.replace('</body>', link) };
     expect(verifyDist(goodDist(found)).problems).toEqual(['alone.html: no other page links to /alone']);
     expect(verifyDist(goodDist({ 'alone.html': alone, 'terms.html': page('/terms', 'Terms').replace('</body>', link) })).problems).toEqual([]);
+  });
+
+  it('may be in a folder, with the folder in their address', () => {
+    const guide = page('/guides/open', 'Open');
+    const list = page('/guides', 'Guides').replace('</main>', '<a href="/guides/open">Open</a></main>');
+    expect(verifyDist(goodDist({ 'guides.html': list, 'guides/open.html': guide })).problems).toEqual([]);
+    expect(verifyDist(goodDist({ 'guides.html': list, 'guides/open.html': guide.replace('rel="canonical" href="https://testdrift.sorevalo.com/guides/open"', 'rel="canonical" href="https://testdrift.sorevalo.com/open"') })).problems).toEqual([
+      'guides/open.html: needs exactly one canonical address: https://testdrift.sorevalo.com/guides/open',
+    ]);
   });
 
   it('may not be kept out of search results, except the 404 page', () => {
@@ -390,6 +404,24 @@ describe('checkHtml', () => {
       expect(checkHtml('a.html', `<p>${copy}</p>`), copy).toHaveLength(1);
     }
     expect(checkHtml('a.html', '<p>European</p>')).toEqual([]);
+  });
+
+  it('lets the code examples of the guides, and nothing else, hold what the copy may not', () => {
+    const example = '<pre tabindex="0"><code>if: ${{ !cancelled() }}\nscript-src \'self\'</code></pre>';
+    expect(checkHtml('guides/a.html', `<p>A workflow:</p>${example}`)).toEqual([]);
+    expect(checkHtml('guides/a.html', `${example}<p>It is free.</p>${example}`)).toEqual(['guides/a.html: price wording "free"']);
+    expect(checkHtml('guides/a.html', '<p><code>${{ github.run_id }}</code></p>')).toEqual(['guides/a.html: price wording "$"']);
+    expect(checkHtml('guides/a.html', `<img src="/images/a.png" alt="script-src">${example}`)).toEqual(['guides/a.html: CSP directive name "script-src" in page copy']);
+    for (const name of ['index.html', 'reporter.html', 'guides.html']) {
+      expect(checkHtml(name, example), name).toEqual([`${name}: price wording "$"`, `${name}: CSP directive name "script-src" in page copy`]);
+    }
+  });
+
+  it('rejects pictures that load after the page', () => {
+    expect(checkHtml('guides/a.html', '<img src="/images/a.png" alt="" loading="lazy">')).toEqual([
+      'guides/a.html: loading="lazy" on <img>, but nothing may be requested after the page has loaded',
+    ]);
+    expect(checkHtml('guides/a.html', '<img src="/images/a.png" alt="" loading="eager">')).toEqual([]);
   });
 
   it('keeps CSP directive names out of the page copy', () => {

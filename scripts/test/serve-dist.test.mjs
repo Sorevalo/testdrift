@@ -49,7 +49,7 @@ describe('_headers parsing', () => {
 });
 
 describe('resolvePath', () => {
-  const files = new Set(['index.html', 'terms.html', '404.html', '_headers', 'assets/a.js']);
+  const files = new Set(['index.html', 'terms.html', 'guides.html', 'guides/open.html', '404.html', '_headers', 'assets/a.js']);
   /** @param {string} relative */
   const exists = (relative) => files.has(relative);
 
@@ -59,6 +59,14 @@ describe('resolvePath', () => {
     expect(resolvePath('/assets/a.js', exists)).toEqual({ kind: 'file', file: 'assets/a.js' });
     expect(resolvePath('/terms.html', exists)).toEqual({ kind: 'redirect', location: '/terms' });
     expect(resolvePath('/index.html', exists)).toEqual({ kind: 'redirect', location: '/' });
+  });
+
+  it('serves a page and a folder of the same name, and drops a slash at the end', () => {
+    expect(resolvePath('/guides', exists)).toEqual({ kind: 'file', file: 'guides.html' });
+    expect(resolvePath('/guides/open', exists)).toEqual({ kind: 'file', file: 'guides/open.html' });
+    expect(resolvePath('/guides/', exists)).toEqual({ kind: 'redirect', location: '/guides' });
+    expect(resolvePath('/guides/open/', exists)).toEqual({ kind: 'redirect', location: '/guides/open' });
+    expect(resolvePath('/guides/none/', exists)).toEqual({ kind: 'not-found' });
   });
 
   it('answers 404 for unknown paths, traversal, and the Pages configuration files', () => {
@@ -124,10 +132,12 @@ describe('the server', () => {
     expect(types).toEqual(['text/plain; charset=utf-8', 'application/xml', 'image/png']);
   });
 
-  it('redirects .html addresses and serves 404.html for unknown paths', async () => {
+  it('redirects .html addresses and a slash at the end, and serves 404.html for unknown paths', async () => {
     const redirect = await fetch(`${base}/terms.html`, { redirect: 'manual' });
     expect(redirect.status).toBe(308);
     expect(redirect.headers.get('location')).toBe('/terms');
+    const slash = await fetch(`${base}/terms/`, { redirect: 'manual' });
+    expect([slash.status, slash.headers.get('location')]).toEqual([308, '/terms']);
 
     const missing = await fetch(`${base}/no/such/page`);
     expect(missing.status).toBe(404);
