@@ -10,6 +10,6 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@sorevalo/testdrift-core": "0.4.0"
+    "@sorevalo/testdrift-core": "0.4.1"
   }
 }
