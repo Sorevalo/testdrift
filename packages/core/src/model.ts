@@ -152,8 +152,9 @@ export interface ChangesView {
 }
 
 export interface HistoryView {
-  /** Oldest first; the last one is this run. */
+  /** Oldest first. */
   readonly runs: readonly {
+    /** Branch, commit, or file name; "this run" for the open one without any of them, null for another one. */
     readonly label: string | null;
     readonly startText: string | null;
     readonly verdict: Verdict;
@@ -298,7 +299,7 @@ function buildChanges(analysis: Analysis, indexOf: ReadonlyMap<string, number>):
 }
 
 /** `indexByKey` holds the place of every test of this run by its match key, which the history uses. */
-function buildHistory(history: History | undefined, indexByKey: ReadonlyMap<string, number>): HistoryView | null {
+function buildHistory(history: History | undefined, thisStart: number | null, indexByKey: ReadonlyMap<string, number>): HistoryView | null {
   if (history === undefined || history.runs.length < 2) return null;
   const trends = analyzeHistory(history);
   const notable = trends.filter((trend) => trend.kind !== 'stable' || trend.failed > 0);
@@ -307,7 +308,7 @@ function buildHistory(history: History | undefined, indexByKey: ReadonlyMap<stri
       const count = { P: 0, F: 0, K: 0, S: 0 };
       for (const entry of run.tests.values()) count[entry.outcome]++;
       return {
-        label: run.label,
+        label: run.label ?? (run.startMs !== null && run.startMs === thisStart ? 'this run' : null),
         startText: run.startMs === null ? null : formatUtcTime(run.startMs),
         verdict: run.verdict,
         wallMs: run.wallMs,
@@ -470,7 +471,7 @@ export function buildReportModel(analysis: Analysis, options: ReportModelOptions
             ]),
           },
     changes,
-    history: buildHistory(options.history, new Map([...matchKeys(run.tests)].map(([test, key]) => [key, at(test)]))),
+    history: buildHistory(options.history, info.startMs, new Map([...matchKeys(run.tests)].map(([test, key]) => [key, at(test)]))),
     markdown: analysis.markdown,
   };
 }

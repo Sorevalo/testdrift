@@ -84,7 +84,7 @@ export default class TestDriftReporter {
     // The size limit guards against foreign files; this run is our own.
     const unlimited = JSON.stringify({ ...policy, limits: { ...policy.limits, maxReportBytes: Math.max(policy.limits.maxReportBytes, reportText.length) } });
     const analysis = analyzeReports({ reportText, baselineText, policyText: unlimited, details: true });
-    const history = options.history === undefined ? undefined : await updateHistory(path.resolve(baseDir, options.history), options.history, analysis, 'this run');
+    const history = options.history === undefined ? undefined : await updateHistory(path.resolve(baseDir, options.history), options.history, analysis, null);
     const written = await writeReport({
       analysis,
       title: options.title ?? path.basename(path.resolve(baseDir)),
