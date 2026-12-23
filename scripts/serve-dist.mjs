@@ -7,7 +7,7 @@
  *
  * - every response gets the headers of each matching `_headers` rule (a path
  *   pattern with an optional `*` splat, as Pages matches them);
- * - clean URLs: `/terms` serves `terms.html`, `/terms.html` and
+ * - clean URLs: `/terms` serves `terms.html`; `/terms.html`, `/terms/`, and
  *   `/index.html` redirect (308) to `/terms` and `/`;
  * - unknown paths get `404.html` with status 404;
  * - it binds to 127.0.0.1 only and answers GET and HEAD.
@@ -122,7 +122,9 @@ export function resolvePath(pathname, exists) {
   }
   if (pathname.endsWith('/')) {
     const index = `${pathname.slice(1)}index.html`;
-    return exists(index) ? { kind: 'file', file: index } : { kind: 'not-found' };
+    if (exists(index)) return { kind: 'file', file: index };
+    const clean = pathname.slice(0, -1);
+    return exists(`${clean.slice(1)}.html`) ? { kind: 'redirect', location: clean } : { kind: 'not-found' };
   }
   const relative = pathname.slice(1);
   if (exists(relative)) return { kind: 'file', file: relative };
@@ -172,7 +174,7 @@ export async function startServer({ dist, port }) {
       }
       /** @type {Set<string>} */
       const present = new Set();
-      for (const candidate of [pathname.slice(1), `${pathname.slice(1)}.html`, `${pathname.slice(1)}index.html`]) {
+      for (const candidate of [pathname.slice(1), `${pathname.slice(1)}.html`, `${pathname.slice(1)}index.html`, `${pathname.slice(1, -1)}.html`]) {
         if (candidate !== '' && (await load(candidate)) !== undefined) present.add(candidate);
       }
       const resolution = resolvePath(pathname, (relative) => present.has(relative));

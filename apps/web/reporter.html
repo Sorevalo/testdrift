@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Playwright reporter that groups failures by cause · TestDrift</title>
+    <meta
+      name="description"
+      content="A Playwright reporter in place of the default HTML report: failures grouped by cause, run comparison, flaky test history."
+    />
+    <link rel="canonical" href="https://testdrift.sorevalo.com/reporter" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TestDrift" />
+    <meta property="og:title" content="Playwright reporter that groups failures by cause · TestDrift" />
+    <meta
+      property="og:description"
+      content="A Playwright reporter in place of the default HTML report: failures grouped by cause, run comparison, flaky test history."
+    />
+    <meta property="og:url" content="https://testdrift.sorevalo.com/reporter" />
+    <meta property="og:image" content="https://testdrift.sorevalo.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TestDrift: open a Playwright report and see what to fix. The example report shows 14 failed tests that come down to 7 problems."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/guides.css" />
+    <script type="module" src="/src/page.ts"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <span class="brand-title">TestDrift</span>
+        </a>
+        <nav class="site-nav" aria-label="Tools">
+          <a href="/#/overview" data-view="report">Report</a>
+          <a href="/#/spec-scan" data-view="spec-scan">Spec Scan</a>
+          <a href="/guides">Guides</a>
+        </nav>
+        <div class="header-actions">
+          <span class="brand-tag" title="Your reports never leave this device: the page cannot make network requests.">Runs locally · nothing uploaded</span>
+          <button id="theme-switch" class="theme-switch" type="button" role="switch" aria-checked="true" aria-label="Night theme">
+            <span class="theme-switch-knob" aria-hidden="true">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" focusable="false">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <article class="doc guide">
+        <h1>A Playwright reporter that shows what to fix</h1>
+        <p class="doc-meta">Milan Ivanović, Senior QA Engineer · Checked with Playwright 1.65.1 · December 23, 2026</p>
+        <p class="lead">
+          It writes one page at the end of every run, in place of the default HTML report. Tests that fail for the same reason are one problem, with the
+          cause in one line.
+        </p>
+        <pre tabindex="0"><code>npm install --save-dev testdrift</code></pre>
+        <pre tabindex="0"><code>// playwright.config.ts
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  reporter: [['testdrift/reporter', { history: '.testdrift/history.json' }]],
+});</code></pre>
+        <img src="/images/report-overview.png" width="1360" height="860" alt="A TestDrift report: 14 failed tests grouped into 7 problems, each with its cause" />
+        <p>The report in the picture is <a href="/">on the start page</a>, to look around in.</p>
+
+        <h2 id="compared">Next to the default report</h2>
+        <div class="guide-scroll" role="region" aria-labelledby="compared" tabindex="0">
+          <table>
+            <tr><td></td><th scope="col">Playwright HTML</th><th scope="col">TestDrift</th></tr>
+            <tr><td>Failures grouped by cause</td><td>No</td><td>Yes</td></tr>
+            <tr><td>Compare with another run</td><td>No</td><td>Yes</td></tr>
+            <tr><td>Flaky tests over time</td><td>One run only</td><td><a href="/guides/playwright-flaky-tests">With a history file</a></td></tr>
+            <tr><td>Trace viewer</td><td>Built in</td><td>Copies the command that opens it</td></tr>
+            <tr><td>Page of the same demo run</td><td>534 kB</td><td>94 kB</td></tr>
+          </table>
+        </div>
+        <p>You can keep both:</p>
+        <pre tabindex="0"><code>reporter: [['html'], ['testdrift/reporter']],</code></pre>
+
+        <h2>Without changing the configuration</h2>
+        <p>This writes the same page from a report that Playwright has written already, in HTML or JSON:</p>
+        <pre tabindex="0"><code>npx testdrift report</code></pre>
+        <p>
+          All options are <a href="https://github.com/Sorevalo/testdrift/blob/main/packages/cli/README.md#reporter-options">in the documentation</a>.
+        </p>
+        <p>TestDrift is an independent open-source project and is not affiliated with or endorsed by Microsoft.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p class="legal">
+          © 2026 TestDrift · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@sorevalo.com">support@sorevalo.com</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

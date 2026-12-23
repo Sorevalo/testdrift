@@ -6,8 +6,32 @@
     <lastmod>2026-12-23</lastmod><!-- 12fb130bfb74 -->
   </url>
   <url>
+    <loc>https://testdrift.sorevalo.com/guides</loc>
+    <lastmod>2026-12-23</lastmod><!-- 6939f9581263 -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/guides/merge-playwright-reports</loc>
+    <lastmod>2026-12-23</lastmod><!-- 6a0222054c21 -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/guides/open-playwright-report</loc>
+    <lastmod>2026-12-23</lastmod><!-- 68575af99d3b -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/guides/playwright-flaky-tests</loc>
+    <lastmod>2026-12-23</lastmod><!-- 2e2f578f75e4 -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/guides/playwright-github-actions</loc>
+    <lastmod>2026-12-23</lastmod><!-- 3bcd3111200d -->
+  </url>
+  <url>
     <loc>https://testdrift.sorevalo.com/privacy</loc>
     <lastmod>2026-12-22</lastmod><!-- 7e2a17ef639d -->
+  </url>
+  <url>
+    <loc>https://testdrift.sorevalo.com/reporter</loc>
+    <lastmod>2026-12-23</lastmod><!-- 672dbc63034b -->
   </url>
   <url>
     <loc>https://testdrift.sorevalo.com/terms</loc>

@@ -1,0 +1,103 @@
+/* The guides and /reporter, on top of the styles of every static page. */
+.doc.guide {
+  max-width: 820px;
+}
+.guide .lead {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.55;
+}
+.guide h3 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+/* An option such as --shard stays in one piece; a longer text is a block of its own. */
+.guide p code {
+  white-space: nowrap;
+}
+.guide pre {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.guide pre code {
+  color: var(--ink);
+  font-size: 13px;
+}
+.guide table {
+  width: 100%;
+  margin: 4px 0 16px;
+  border-collapse: collapse;
+}
+.guide th,
+.guide td {
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.guide th {
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide td:first-child {
+  color: var(--ink);
+}
+.guide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.guide .open-report {
+  display: inline-block;
+  margin: 2px 0 14px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+/* A wide table scrolls by itself, so that the page never does. */
+.guide-scroll {
+  overflow-x: auto;
+}
+
+/* /guides */
+.guide-list {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-list a {
+  display: block;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.guide-list a:hover {
+  background: var(--raised);
+}
+.guide-list strong {
+  display: block;
+  font-size: 15.5px;
+}
+.guide-list span {
+  color: var(--ink-2);
+  font-size: 14px;
+}
