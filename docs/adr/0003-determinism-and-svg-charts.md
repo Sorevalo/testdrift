@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
+- **Amended:** 2026-12-22 by [ADR 0005](0005-report-viewer.md): the report viewer replaced the page described here. Its tables come from core's report model instead of code of the web app (decision 3), and a timeline took the place of the worker-load chart (decision 5). The rules stay: deterministic output, and charts as SVG with presentation attributes.
 
 ## Context
 

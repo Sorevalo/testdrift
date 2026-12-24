@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-22
+- **Amended:** 2026-12-23, released in `0.4.2`: reports without tests (decision 9). A shard can end up without any test; such a report joins the run around it when there is only one, and the output names it. When Playwright recorded an error in it, such as "No tests found", nothing ran there: `testdrift check` stops with exit code `2` instead of judging the other reports alone. In `0.4.1` that case could pass.
 
 ## Context
 
