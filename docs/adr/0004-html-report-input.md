@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
+- **Amended:** 2026-12-22 by [ADR 0005](0005-report-viewer.md): the two containers that Playwright `1.58` and earlier wrote are read too (decisions 2 and 3). Errors are read in full; steps, attachments, console output, and a short list of commit and pull request fields only on request, for the report viewer, never for `testdrift check` (decision 4). `options`, `machines`, authors, and e-mail addresses are still never read.
 
 ## Context
 
